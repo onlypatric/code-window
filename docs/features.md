@@ -82,14 +82,16 @@ See [Git](git.md).
 
 | Feature | Priority |
 | --- | --- |
-| Changed files, diff, stage, unstage, commit | P1 |
-| Current branch, switch and create branches | P1 |
-| Fetch, pull, push, with ahead/behind counts | P1 |
-| Stage or discard individual hunks | P2 |
-| Merge conflict helper | P2 |
+| Git tab with a graph of commits and branches | P1 |
+| What's going on in plain words, with the next step | P1 |
+| Choose files and chunks, commit | P1 |
+| Undo for every action except push | P1 |
+| Switch, create and merge branches, with a preview of merges | P1 |
+| Push, and get changes | P1 |
+| Resolve conflicts by choosing versions | P1 |
+| One-click fixes for common problems | P1 |
+| Set changes aside | P2 |
 | File history and blame | P2 |
-| Stash | P2 |
-| Commit graph | P3 |
 
 ## Web development
 

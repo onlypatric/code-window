@@ -40,9 +40,18 @@ Left for later:
 
 ## 3. Git
 
-- [ ] Status in the sidebar and explorer
-- [ ] Diff view, stage, unstage, discard, commit
-- [ ] Branches, fetch, pull, push
+See the [design](git.md).
+
+- [x] Graph layout, and screens with made-up data
+- [ ] Agree on how it looks
+- [ ] Read a real repository: graph, changes, diffs, the sentence at the top
+- [ ] Undo snapshots, before anything that changes a repository
+- [ ] Commit, switch and create branches
+- [ ] Push, and get changes
+- [ ] Merge by dragging, with a preview
+- [ ] Conflicts
+- [ ] The rest of the [problem fixes](git.md#fixing-problems)
+- [ ] Letters for changed files in the explorer
 - [ ] Search in folder
 
 **Done when** this project's own commits are made with it.
@@ -88,6 +97,7 @@ This is version 1.0.
 - **term-swift stays separate.** It is a reference for the terminal, not a
   dependency. SSH and Touch ID locking stay there.
 - **No Mac App Store.** The app is for personal use.
+- **Git gets one tab** with a graph, instead of a sidebar section.
 - **A terminal is just another tab.** It sits beside files in the same tab bar,
   not in a panel of its own.
 - **Standard Apple look**, as described in [Design](design.md).

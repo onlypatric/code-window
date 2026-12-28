@@ -1,70 +1,170 @@
 # Git
 
-Code Window runs the `git` command instead of using a Git library. Your config,
-hooks, signing, SSH keys and credential helper then work exactly as they do in
-the terminal.
+Git gets **one tab that does everything**. It's meant for someone who wants what
+Git offers but doesn't want to learn Git: you see what's going on, the app says
+what to do next, and everything can be undone.
 
-## Source Control sidebar
+> **Status: design.** The screens exist with made-up data, in
+> `code-window/Git/GitDesignPreviews.swift`. Open that file in Xcode to try them.
+> Nothing is connected to a real repository yet.
 
-- Commit message field and Commit button
-- Staged and unstaged changes, with letters for modified, added, deleted,
-  renamed, untracked and conflicted
-- Click a file to see its diff in a tab
-- Stage, unstage or discard a file; later, single hunks
-- Branch menu in the toolbar: switch, create, fetch, pull, push, ahead/behind
+![The Git tab](images/git-tab.png)
 
-## Commands used
+## Principles
+
+1. **Say where things stand, in words.** The top of the tab is one sentence
+   about now, and one button for the thing worth doing next.
+2. **Show it before doing it.** Merging shows a picture of the result, the
+   commits involved, and whether there will be conflicts.
+3. **Everything can be undone.** One button takes back the last action,
+   whatever it was.
+4. **Explain problems, don't quote them.** A failure says what happened, that
+   your work is safe, and offers the fix. Git's own text is under "Details".
+5. **Keep the few words worth knowing.** Commit, branch, merge, push. The rest is
+   replaced.
+
+| Git says | The app says |
+| --- | --- |
+| HEAD | The ringed dot: you are here |
+| Working tree, index, staging | Your changes, with checkboxes |
+| origin/main | main, with a cloud |
+| Ahead 2, behind 3 | 2 commits aren't on GitHub yet. 3 new ones to get. |
+| Detached HEAD | You're looking at an old version |
+| Revert | Take Back |
+| Cherry-pick | Copy Onto Current Branch |
+| Stash | Set Aside |
+| Rejected, non-fast-forward | GitHub has commits you don't have |
+
+"GitHub" is the name of whatever service the repository uses.
+
+## The tab
+
+**Where to find it.** A button in the toolbar shows the branch and opens the tab.
+It's a tab like any other, one per window. It replaces the sidebar's Source
+Control section, so there's a single place for Git. Files in the explorer still
+show a letter when they've changed.
+
+### The graph
+
+- Every commit is a dot and every branch a colored line. **The branch you're on is
+  always the straight line on the left**, in the accent color.
+- Your uncommitted changes are the dashed dot at the top: not history yet.
+- Branch names sit beside their newest commit. A cloud means it's on GitHub. A
+  small laptop marks commits that are only on this Mac.
+- **Drag a branch onto another** to merge it. Double-click one to switch to it.
+  Every drag also has a menu command.
+- A new commit drops into place on the line, unless Reduce Motion is on.
+
+### Committing
+
+- Everything is ticked at first. Untick what doesn't belong, down to single
+  chunks of a file.
+- If something was already staged in the terminal, only that starts ticked.
+- Ticks live in the app until you commit, so the terminal isn't surprised.
+- The button says exactly what will happen: "Commit 4 Files to main".
+- It warns before committing likely secrets (`.env`, keys), very large files, or
+  leftover conflict markers.
+
+### One commit
+
+![A commit](images/git-commit.png)
+
+### Merging
+
+![Merging](images/git-merge.png)
+
+Conflicts are predicted before anything changes. If there are some, you can still
+go on, and choose later.
+
+### Conflicts
+
+![Conflicts](images/git-conflicts.png)
+
+- One place at a time, side by side, named after the branches. No markers in the
+  code.
+- Click a version, keep both, or edit by hand in a normal tab.
+- **Stop Merging** puts everything back.
+
+## Fixing problems
+
+![Problems](images/git-problems.png)
+
+| What happened | What the app offers |
+| --- | --- |
+| GitHub has commits you don't | Get them, then push, in one click |
+| A merge, or something started in the terminal, is half done | Finish it, or stop and go back |
+| Committed to the wrong branch | Move the last commits to another branch |
+| Typo in the last message, or a forgotten file | Change the last commit; asks first if it's on GitHub |
+| Committed too early | Undo, which keeps the changes |
+| Switching branches would overwrite changes | Bring them along, or set them aside until you're back |
+| Looking at an old version | Back to the branch, or start one here |
+| A commit or branch seems lost | Recently Lost: a list to bring back from |
+| No repository | Start tracking this folder, with a suggested `.gitignore` |
+| Git doesn't know your name | Asks once for a name and an email |
+| Not connected to GitHub | Asks for the address and explains where to find it |
+| The login was refused | Explains why and helps you sign in again |
+| Another Git command is running, or crashed | Waits, or clears the leftover lock when it's safe |
+
+## Undo
+
+Before anything that changes the repository, the app saves:
+
+- where every branch pointed, and which one you were on
+- a snapshot of all files that aren't ignored, including new and unsaved-to-Git
+  ones, and what was staged
+
+The snapshot is an ordinary Git commit under `refs/codewindow/undo/`, made with a
+temporary index, so nothing you see changes. The graph hides those references and
+a normal push doesn't include them. They're removed after 30 days.
+
+This was tested in a throwaway repository: with staged, edited, new and deleted
+files, then a hard reset and a clean, the restored state was identical.
+
+**What it can't take back:** a push. Others may already have it. There, the app
+offers Take Back, which adds a new commit that reverses the old one. Ignored files
+aren't in the snapshot, and no action in the app deletes them.
+
+If files changed since the action, undo first says what would be replaced.
+
+## How it works underneath
+
+The app runs the `git` command, so your settings, hooks, signing and logins behave
+as they do in the terminal, and the terminal and the tab always agree.
 
 | Need | Command |
 | --- | --- |
-| Status and branch | `git status --porcelain=v2 --branch -z` |
-| Diff | `git diff --no-color --no-ext-diff`, with `--cached` for staged |
-| Stage, unstage | `git add`, `git restore --staged` |
-| Stage a hunk | `git apply --cached`, with the patch on standard input |
+| Changes and branch | `git status --porcelain=v2 --branch -z` |
+| History | `git log --topo-order -z --format=…`, a page at a time |
+| Branches | `git for-each-ref` |
+| Diff | `git diff --no-color --no-ext-diff` |
+| Predict conflicts | `git merge-tree --write-tree --name-only` |
+| Commit part of a file | `git apply --cached` |
 | Commit | `git commit -F -`, with the message on standard input |
-| Branches | `git for-each-ref`, `git switch` |
-| Sync | `git fetch`, `git pull`, `git push` |
-| History, blame | `git log -z --format=…`, `git blame --porcelain` |
+| Snapshot | `git write-tree` with a temporary `GIT_INDEX_FILE`, `git commit-tree` |
 
 Rules:
 
-- Use only the machine-readable formats, with `-z` where offered. File names can
-  contain spaces, quotes and line breaks.
-- Pass arguments as a list, never through a shell, with `--` before paths.
-- Set `GIT_OPTIONAL_LOCKS=0` for background status checks, so they don't block a
-  Git command you are running in the terminal.
-- Set `GIT_TERMINAL_PROMPT=0`, so a missing password fails with a message
-  instead of waiting forever. The error offers to run the command in a terminal.
-- Run commands that change the repository one at a time.
-- Show Git's own error text. Hook output is often the useful part.
+- Only machine-readable formats, with `-z` where offered. File names can contain
+  anything.
+- Arguments go as a list, never through a shell, with `--` before paths. Branch
+  names can't start with a dash.
+- Commands that change something run one at a time.
+- `GIT_OPTIONAL_LOCKS=0` for background checks, so they never block the terminal.
+- `GIT_TERMINAL_PROMPT=0`, so a missing password fails with a message instead of
+  waiting forever.
+- Nothing runs in a folder that isn't trusted. A repository's own settings can name
+  programs to run.
 
-## When status refreshes
+Checks run after file changes, when `.git` changes (such as a commit in the
+terminal), and when the app becomes active. One at a time; if more happens
+meanwhile, one more follows. Getting news from GitHub happens every few minutes
+while the tab is open, and can be turned off.
 
-- After a group of file changes in the workspace
-- When `.git/HEAD`, `.git/index` or the refs change, which covers commits made
-  in the terminal
-- When the app becomes active
+`GraphLayout` in `GitClient` decides where dots and lines go. It's tested with 200
+random histories.
 
-Only one check runs at a time. If changes arrive meanwhile, one more follows.
-Worktrees and submodules keep their data elsewhere, so the location comes from
-`git rev-parse --git-dir`, not from assuming a `.git` folder.
+## Left out
 
-## Safety
-
-- **Discard** asks first. Untracked files go to the Trash. For tracked files the
-  app keeps a copy of the discarded version, so the action can be undone.
-- **Force push** isn't in the interface. Use the terminal.
-- **Pull** follows your Git config for merge or rebase.
-- **Untrusted folders** run no Git commands. See
-  [Security](architecture.md#security).
-
-## Merge conflicts
-
-First version: conflicted files are listed separately, conflict blocks are
-highlighted, and each has *Use Current*, *Use Incoming* and *Use Both*. A
-three-way merge view is not planned.
-
-## Not planned
-
-Pull requests, issues and hosting-service accounts. The `gh` command works in
-the terminal.
+- **Force push, rebase and submodule editing.** Use the terminal. The app shows a
+  rebase in progress and helps finish or stop it.
+- **Pull requests and issues**, for now. They need an account and GitHub's API.
