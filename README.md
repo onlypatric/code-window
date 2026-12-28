@@ -1,25 +1,31 @@
 # Code Window
 
-A native macOS code editor for web and Python development. It aims to cover the
-parts of VS Code you use every day, built with SwiftUI and AppKit instead of
-Electron, so it uses less memory and feels like an app Apple could have made. It's a
-personal project, for one user.
+A native macOS code editor for Python, shell scripts and web development,
+built with SwiftUI and AppKit.
 
-> **Status: early.** It can open a folder, browse and manage its files, and edit
-> them in tabs and split panes with highlighting, next to terminals, and a Git
-> tab with a graph. Completion, errors, go to definition and rename work for web languages and
-> Python. Live preview and debugging are still plans. The
-> [roadmap](ROADMAP.md) tracks progress.
+**I made this editor for me.** It is built around my Mac, my keyboard and the
+way I work.
 
-## What it will do
+- **No Windows or Linux version.** I do not plan to port it.
+- **No tuning for other Macs.** Speed and memory are measured on my M1 Pro
+  with 16 GB. It may run well elsewhere, but I won't optimize for it.
+- **No other use cases.** If I don't need a feature, I don't plan to add it.
+  The shortcuts are chosen for an Italian keyboard.
 
-- Open a folder and browse it in a built-in file explorer
-- Edit files in tabs, with splits
-- Run zsh in terminal tabs
-- Review, stage, commit, branch, push and pull with Git
-- Support HTML, CSS, JavaScript, TypeScript and React, with a live preview
-- Support Python, with virtual environments, linting, formatting and tests
-- Support shell scripts, with checking and one-click running
+You're welcome to read the code, use it or fork it under the
+[MIT License](LICENSE), as it is and without any promise of support.
+
+## What it does
+
+- Opens a folder, with a file explorer, Open Quickly, search and a command palette
+- Edits files in tabs and split panes (up to 4 × 4), with highlighting and
+  multiple cursors
+- Gives completion, errors, go to definition and rename for Python and web languages
+- Runs zsh in terminal tabs, and Python and shell files with one shortcut
+- Has a Git tab with a graph, for committing, branching, merging and conflicts
+
+It is still early. Live preview and debugging are not built yet; the
+[roadmap](ROADMAP.md) tracks what is.
 
 ## Documentation
 
