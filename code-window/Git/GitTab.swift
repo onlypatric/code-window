@@ -44,24 +44,70 @@ struct GitTab: View {
     }
 }
 
+/// The graph, with the selected commit or the changes beside it, or below it
+/// where there's little room.
+///
+/// `HSplitView` isn't used: it reaches under the sidebar, which hid the graph,
+/// and it never gets narrower than its parts.
 private struct HistoryScreen: View {
     let model: GitModel
     let openFile: (URL) -> Void
 
+    @AppStorage("gitDetailWidth") private var detailWidth = 410.0
+    /// The width when a drag of the divider began.
+    @State private var startWidth: Double?
+
+    private static let graphMinimum: CGFloat = 320
+    private static let detailRange: ClosedRange<CGFloat> = 340...700
+
     var body: some View {
-        HSplitView {
-            CommitGraph(model: model)
-                .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-                .layoutPriority(1)
-            Group {
-                if let commit = model.selectedCommit {
-                    CommitPanel(commit: commit, model: model)
-                } else {
-                    ChangesPanel(model: model, openFile: openFile)
-                }
+        GeometryReader { geometry in
+            let size = geometry.size
+            let isWide = size.width >= Self.graphMinimum + Self.detailRange.lowerBound + 1
+            let width = min(max(detailWidth, Self.detailRange.lowerBound), Self.detailRange.upperBound, size.width - Self.graphMinimum - 1)
+            // One layout that changes direction keeps the scroll position and
+            // a half-written message.
+            let layout = isWide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            layout {
+                CommitGraph(model: model, width: isWide ? size.width - width - 1 : size.width)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                divider(isWide: isWide, width: width)
+                detail
+                    .frame(width: isWide ? width : size.width, height: isWide ? size.height : (size.height * 0.55).rounded())
             }
-            .frame(minWidth: 340, idealWidth: 410, maxWidth: 700, maxHeight: .infinity)
+            .frame(width: size.width, height: size.height)
         }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let commit = model.selectedCommit {
+            CommitPanel(commit: commit, model: model)
+        } else {
+            ChangesPanel(model: model, openFile: openFile)
+        }
+    }
+
+    private func divider(isWide: Bool, width: CGFloat) -> some View {
+        Rectangle()
+            .fill(.separator)
+            .frame(width: isWide ? 1 : nil, height: isWide ? nil : 1)
+            .overlay {
+                // Wider to the pointer than to the eye.
+                Color.clear
+                    .frame(width: 9)
+                    .contentShape(.rect)
+                    .pointerStyle(.columnResize)
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = startWidth ?? width
+                                startWidth = start
+                                detailWidth = min(max(start - value.translation.width, Self.detailRange.lowerBound), Self.detailRange.upperBound)
+                            }
+                            .onEnded { _ in startWidth = nil })
+                    .allowsHitTesting(isWide)
+            }
+            .zIndex(1)
     }
 }
 

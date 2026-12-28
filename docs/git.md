@@ -170,6 +170,7 @@ Before any action, files with unsaved edits are saved, so Git sees what's on scr
 
 Things to know before changing it:
 
+- Don't use `HSplitView` in the tab. It reaches under the sidebar and hides the graph.
 - Test against real repositories. `TestRepository` makes one, with a server.
 - Work on bytes in diffs. In Swift, `\r\n` is a single character.
 - `GIT_LITERAL_PATHSPECS` is on, so file names are never patterns. `git stash` breaks

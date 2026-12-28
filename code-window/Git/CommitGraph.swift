@@ -5,6 +5,8 @@ import SwiftUI
 /// that isn't committed yet is the dashed dot at the top.
 struct CommitGraph: View {
     @Bindable var model: GitModel
+    /// How much room there is, for both the drawing and the text.
+    let width: CGFloat
 
     static let changesID = "changes"
 
@@ -16,19 +18,21 @@ struct CommitGraph: View {
             head: changeCount > 0 ? Self.changesID : headID)
         let offset = changeCount > 0 ? 1 : 0
         let palette = Self.palette(layout, commits: commits, offset: offset)
-        let graphWidth = CGFloat(layout.width) * GitStyle.laneWidth + 14
+        // With many branches the lines move closer, so the text keeps its room.
+        let laneWidth = min(GitStyle.laneWidth, max(1, (width * 0.4 - 14) / CGFloat(layout.width)))
+        let graphWidth = CGFloat(layout.width) * laneWidth + 14
 
         ScrollView {
             LazyVStack(spacing: 0) {
                 if changeCount > 0 {
-                    GraphRow(row: layout.rows[0], palette: palette, graphWidth: graphWidth, dot: .changes, isSelected: model.selection == nil) {
+                    GraphRow(row: layout.rows[0], palette: palette, graphWidth: graphWidth, laneWidth: laneWidth, dot: .changes, isSelected: model.selection == nil) {
                         ChangesSummary(count: changeCount)
                     }
                     .onTapGesture { model.selection = nil }
                 }
                 ForEach(Array(commits.enumerated()), id: \.element.id) { index, commit in
                     GraphRow(
-                        row: layout.rows[index + offset], palette: palette, graphWidth: graphWidth,
+                        row: layout.rows[index + offset], palette: palette, graphWidth: graphWidth, laneWidth: laneWidth,
                         dot: commit.id == headID ? .current : commit.isMerge ? .merge : .commit,
                         isSelected: model.selection == commit.id
                     ) {
@@ -76,6 +80,7 @@ private struct GraphRow<Content: View>: View {
     let row: GraphLayout.Row
     let palette: [Int]
     let graphWidth: CGFloat
+    let laneWidth: CGFloat
     let dot: Dot
     let isSelected: Bool
     @ViewBuilder let content: Content
@@ -83,10 +88,10 @@ private struct GraphRow<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            GraphPiece(row: row, palette: palette, isDashed: dot == .changes)
+            GraphPiece(row: row, palette: palette, laneWidth: laneWidth, isDashed: dot == .changes)
                 .overlay(alignment: .topLeading) {
                     DotView(dot: dot, color: GitStyle.color(palette[row.color]))
-                        .position(x: GraphPiece.x(row.lane), y: GitStyle.rowHeight / 2)
+                        .position(x: GraphPiece.x(row.lane, laneWidth), y: GitStyle.rowHeight / 2)
                 }
                 .frame(width: graphWidth)
                 .accessibilityHidden(true)
@@ -113,18 +118,19 @@ private struct GraphRow<Content: View>: View {
 private struct GraphPiece: View {
     let row: GraphLayout.Row
     let palette: [Int]
+    let laneWidth: CGFloat
     /// The line down from uncommitted work is dashed, because it isn't history yet.
     let isDashed: Bool
 
-    static func x(_ lane: Int) -> CGFloat { 14 + CGFloat(lane) * GitStyle.laneWidth }
+    static func x(_ lane: Int, _ laneWidth: CGFloat) -> CGFloat { 14 + CGFloat(lane) * laneWidth }
 
     var body: some View {
         Canvas { context, size in
             let middle = size.height / 2
-            let dot = CGPoint(x: Self.x(row.lane), y: middle)
+            let dot = CGPoint(x: Self.x(row.lane, laneWidth), y: middle)
             // The commit's own line is drawn last, on top.
             for line in row.lines.sorted(by: { ($0.lane == row.lane ? 1 : 0) < ($1.lane == row.lane ? 1 : 0) }) {
-                let x = Self.x(line.lane)
+                let x = Self.x(line.lane, laneWidth)
                 var path = Path()
                 switch line.shape {
                 case .through:
