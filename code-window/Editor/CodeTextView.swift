@@ -61,6 +61,7 @@ final class CodeTextView: NSTextView {
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).intersection(rect).fill()
         }
         drawProblems(in: rect)
+        drawProblemMessages()
         if let linkRange {
             NSColor.linkColor.setFill()
             for frame in frames(of: linkRange) { NSRect(x: frame.minX, y: frame.maxY - 1.5, width: frame.width, height: 1).fill() }
@@ -105,6 +106,33 @@ final class CodeTextView: NSTextView {
                 path.lineWidth = 1.2
                 path.stroke()
             }
+        }
+    }
+
+    /// What's wrong, written after the line it's on: the worst problem of each
+    /// visible line, so nothing has to be pointed at to be read.
+    private func drawProblemMessages() {
+        guard let editor, let problems = editor.document?.problems, !problems.isEmpty, let manager = textLayoutManager,
+              let visible = manager.textViewportLayoutController.viewportRange else { return }
+        let start = manager.offset(from: manager.documentRange.location, to: visible.location)
+        let end = manager.offset(from: manager.documentRange.location, to: visible.endLocation)
+        let text = contents
+        var lines: [Int: Problem] = [:]
+        for problem in problems
+        where problem.severity != .hint && problem.range.location >= start && problem.range.location <= min(end, text.length) {
+            let line = editor.lines.line(at: problem.range.location)
+            if lines[line].map({ problem.severity.rawValue < $0.severity.rawValue }) ?? true { lines[line] = problem }
+        }
+        let font = NSFont.systemFont(ofSize: EditorSettings.shared.fontSize - 1.5)
+        for problem in lines.values {
+            var lineEnd = NSMaxRange(text.lineRange(for: NSRange(location: problem.range.location, length: 0)))
+            while lineEnd > 0, [10, 13].contains(text.character(at: lineEnd - 1)) { lineEnd -= 1 }
+            guard let place = rect(of: lineEnd) else { continue }
+            let color: NSColor = problem.severity == .error ? .systemRed : .systemOrange
+            let message = String(problem.message.prefix { !$0.isNewline }.prefix(160)) as NSString
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(0.8)]
+            let size = message.size(withAttributes: attributes)
+            message.draw(at: NSPoint(x: place.maxX + 32, y: place.midY - size.height / 2), withAttributes: attributes)
         }
     }
 
@@ -317,6 +345,118 @@ final class CodeTextView: NSTextView {
 
     func toggleComment() {
         if !perform(rules.toggleComment(in: contents, selection: selectedRange())) { NSSound.beep() }
+    }
+
+    // MARK: Lines
+
+    // The menu has these too. Handling them here as well means they work
+    // however up to date the menu is.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, let command = LineCommand(event) else { return super.performKeyEquivalent(with: event) }
+        run(command)
+        return true
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if !hasMarkedText(), let command = LineCommand(event) { run(command) } else { super.keyDown(with: event) }
+    }
+
+    func run(_ command: LineCommand) {
+        editor?.closePanels()
+        breakUndoCoalescing()
+        let text = contents, selection = selectedRange()
+        let change: TypingChange? = switch command {
+        case .moveUp: rules.moveLines(in: text, selection: selection, down: false)
+        case .moveDown: rules.moveLines(in: text, selection: selection, down: true)
+        case .copyUp: rules.duplicateLines(in: text, selection: selection, down: false)
+        case .copyDown: rules.duplicateLines(in: text, selection: selection, down: true)
+        case .delete: rules.deleteLines(in: text, selection: selection)
+        case .insertBelow: rules.insertLine(in: text, selection: selection, above: false)
+        case .insertAbove: rules.insertLine(in: text, selection: selection, above: true)
+        case .join: rules.joinLines(in: text, selection: selection)
+        case .indent: rules.indentLines(in: text, selection: selection)
+        case .outdent: rules.outdent(in: text, selection: selection)
+        }
+        if !perform(change) { NSSound.beep() }
+        breakUndoCoalescing()
+    }
+
+    /// Marks copied text as whole lines, so pasting puts it above the cursor's.
+    private static let linesType = NSPasteboard.PasteboardType("app.codewindow.lines")
+
+    /// With nothing selected, Copy and Cut take the whole line.
+    private func copyLine() {
+        var line = contents.substring(with: contents.lineRange(for: selectedRange()))
+        if !line.hasSuffix("\n"), !line.hasSuffix("\r\n") { line += rules.lineEnding }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(line, forType: .string)
+        pasteboard.setString(line, forType: Self.linesType)
+    }
+
+    override func copy(_ sender: Any?) {
+        if selectedRange().length == 0 { copyLine() } else { super.copy(sender) }
+    }
+
+    override func cut(_ sender: Any?) {
+        guard selectedRange().length == 0 else { return super.cut(sender) }
+        copyLine()
+        run(.delete)
+    }
+
+    override func paste(_ sender: Any?) {
+        let pasteboard = NSPasteboard.general
+        guard selectedRange().length == 0, pasteboard.string(forType: Self.linesType) != nil,
+              let lines = pasteboard.string(forType: .string)
+        else { return super.paste(sender) }
+        let cursor = selectedRange().location
+        let start = contents.lineRange(for: NSRange(location: cursor, length: 0)).location
+        _ = perform(TypingChange(
+            edit: TextEdit(range: NSRange(location: start, length: 0), replacement: lines),
+            selection: NSRange(location: cursor + lines.utf16.count, length: 0)))
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(copy(_:)) { return true }
+        if item.action == #selector(cut(_:)) { return isEditable }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    // MARK: Home
+
+    override func moveToLeftEndOfLine(_ sender: Any?) { goHome(selecting: false) }
+    override func moveToBeginningOfLine(_ sender: Any?) { goHome(selecting: false) }
+    override func moveToLeftEndOfLineAndModifySelection(_ sender: Any?) { goHome(selecting: true) }
+    override func moveToBeginningOfLineAndModifySelection(_ sender: Any?) { goHome(selecting: true) }
+
+    private func goHome(selecting: Bool) {
+        let selection = selectedRange()
+        let target = rules.home(in: contents, from: selection.location)
+        let anchor = selecting ? NSMaxRange(selection) : target
+        setSelectedRange(NSRange(location: min(target, anchor), length: abs(anchor - target)))
+        scrollRangeToVisible(NSRange(location: target, length: 0))
+    }
+}
+
+/// The commands that work on whole lines.
+enum LineCommand {
+    case moveUp, moveDown, copyUp, copyDown, delete, insertBelow, insertAbove, join, indent, outdent
+
+    /// The command for a key press, as in VS Code.
+    init?(_ event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .option, .shift, .control])
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        switch (event.keyCode, flags) {
+        case (126, .option): self = .moveUp
+        case (125, .option): self = .moveDown
+        case (126, [.option, .shift]): self = .copyUp
+        case (125, [.option, .shift]): self = .copyDown
+        case (36, .command): self = .insertBelow
+        case (36, [.command, .shift]): self = .insertAbove
+        case (_, [.command, .shift]) where key == "k": self = .delete
+        case (_, [.control, .shift]) where key == "j": self = .join
+        default: return nil
+        }
     }
 }
 

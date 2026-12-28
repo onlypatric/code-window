@@ -1,4 +1,5 @@
 import SwiftUI
+import Workspace
 
 /// File menu: opening, saving and closing.
 struct FileCommands: Commands {
@@ -34,9 +35,11 @@ struct FileCommands: Commands {
         }
 
         CommandGroup(replacing: .saveItem) {
-            Button(model?.selected == nil ? "Close Window" : "Close Tab") {
+            Button(model?.selected != nil ? "Close Tab" : (model?.paneCount ?? 1) > 1 ? "Close Pane" : "Close Window") {
                 if let model, let tab = model.selected {
                     model.requestClose(tab)
+                } else if let model, model.paneCount > 1 {
+                    model.close(model.activePane)
                 } else {
                     NSApp.keyWindow?.performClose(nil)
                 }
@@ -98,7 +101,50 @@ struct EditorCommands: Commands {
             Button("Toggle Comment") { model?.selectedDocument?.editor?.textView.toggleComment() }
                 .keyboardShortcut("/")
                 .disabled(model?.selectedDocument?.state != .ready)
+
+            Menu("Lines") {
+                LineButton("Move Line Up", .moveUp, KeyboardShortcut(.upArrow, modifiers: .option), model: model)
+                LineButton("Move Line Down", .moveDown, KeyboardShortcut(.downArrow, modifiers: .option), model: model)
+                LineButton("Copy Line Up", .copyUp, KeyboardShortcut(.upArrow, modifiers: [.option, .shift]), model: model)
+                LineButton("Copy Line Down", .copyDown, KeyboardShortcut(.downArrow, modifiers: [.option, .shift]), model: model)
+                Divider()
+                LineButton("Delete Line", .delete, KeyboardShortcut("k", modifiers: [.command, .shift]), model: model)
+                LineButton("New Line Below", .insertBelow, KeyboardShortcut(.return, modifiers: .command), model: model)
+                LineButton("New Line Above", .insertAbove, KeyboardShortcut(.return, modifiers: [.command, .shift]), model: model)
+                LineButton("Join Lines", .join, KeyboardShortcut("j", modifiers: [.control, .shift]), model: model)
+                Divider()
+                LineButton("Indent", .indent, nil, model: model)
+                LineButton("Outdent", .outdent, nil, model: model)
+            }
         }
+    }
+}
+
+/// A command on whole lines, for the selected file. Without a file its keys
+/// stay free for whatever else is on screen.
+private struct LineButton: View {
+    let title: LocalizedStringKey
+    let command: LineCommand
+    let shortcut: KeyboardShortcut?
+    let model: WindowModel?
+
+    init(_ title: LocalizedStringKey, _ command: LineCommand, _ shortcut: KeyboardShortcut?, model: WindowModel?) {
+        self.title = title
+        self.command = command
+        self.shortcut = shortcut
+        self.model = model
+    }
+
+    var body: some View {
+        let document = model?.selectedDocument
+        let isReady = document?.state == .ready
+        Button(title) {
+            // A search field may have the keyboard while a file is selected.
+            guard let textView = document?.editor?.textView, textView.window?.firstResponder === textView else { return NSSound.beep() }
+            textView.run(command)
+        }
+        .keyboardShortcut(isReady ? shortcut : nil)
+        .disabled(!isReady)
     }
 }
 
@@ -154,6 +200,34 @@ struct ViewCommands: Commands {
 
             Divider()
 
+            Button("Split Right") { model?.split(.right) }
+                .keyboardShortcut("\\", modifiers: .command, localization: .custom)
+                .disabled(model == nil)
+            Button("Split Down") { model?.split(.bottom) }
+                .keyboardShortcut("\\", modifiers: [.command, .shift], localization: .custom)
+                .disabled(model == nil)
+            Button("Split Left") { model?.split(.left) }
+                .disabled(model == nil)
+            Button("Split Up") { model?.split(.top) }
+                .disabled(model == nil)
+            Button(model?.zoomedPaneID == nil ? "Zoom Pane" : "Show All Panes") { model?.toggleZoom() }
+                .keyboardShortcut(.return, modifiers: [.control, .command])
+                .disabled((model?.paneCount ?? 1) < 2)
+
+            Menu("Focus Pane") {
+                Button("Left") { model?.focusPane(.left) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
+                Button("Right") { model?.focusPane(.right) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
+                Button("Up") { model?.focusPane(.top) }
+                    .keyboardShortcut(.upArrow, modifiers: [.control, .command])
+                Button("Down") { model?.focusPane(.bottom) }
+                    .keyboardShortcut(.downArrow, modifiers: [.control, .command])
+            }
+            .disabled((model?.paneCount ?? 1) < 2)
+
+            Divider()
+
             ForEach(SidebarSection.allCases) { section in
                 Button {
                     model?.show(section)
@@ -181,6 +255,13 @@ struct GoCommands: Commands {
             Button("Forward") { model?.goForward() }
                 .keyboardShortcut("-", modifiers: [.control, .shift])
                 .disabled(model?.history.forward.isEmpty != false)
+            Divider()
+            Button("Next Problem") { model?.goToProblem(forward: true) }
+                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: [])
+                .disabled(model?.documents.isEmpty != false)
+            Button("Previous Problem") { model?.goToProblem(forward: false) }
+                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: .shift)
+                .disabled(model?.documents.isEmpty != false)
             Divider()
             Button("Go to Definition") { model?.goToDefinition() }
                 .keyboardShortcut("j", modifiers: [.control, .command])
@@ -225,7 +306,7 @@ struct TabCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Tabs") {
-            let count = model?.tabs.count ?? 0
+            let count = model?.activePane.tabs.count ?? 0
             Button("Next Tab") { model?.selectNeighbor(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled(count < 2)

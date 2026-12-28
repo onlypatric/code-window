@@ -1,0 +1,152 @@
+# Roadmap
+
+**VS Code, but a Mac app: simpler, and fast enough that you set the pace.**
+Made for Python, shell scripts and web development.
+
+## Rules that come before any feature
+
+1. **Speed wins.** A feature that makes typing, opening or switching noticeably
+   slower doesn't ship. Targets are in [Performance](docs/performance.md).
+2. **Nothing runs until it's needed.** No indexing at launch, no background
+   work for panels that are closed.
+3. **No new dependency** when AppKit, SwiftUI or a language server can do it.
+4. **Problems are impossible to miss,** and one click or key from the code.
+5. **Every command is in the menu bar,** with a shortcut that works on an
+   Italian keyboard. Never take a key that types a character there
+   (`[ ] { } @ # \ | ~` and the backtick all need ⌥).
+
+## Already there
+
+Folder window and file explorer · tabs with preview · tree-sitter highlighting ·
+auto-indent, bracket pairs, comment toggle · find and replace · Open Quickly ·
+search in folder · zsh terminal tabs and `edit FILE` · Run for shell scripts ·
+Git tab with graph, commit, branch, merge, conflicts, undo · completion, hover,
+errors, go to definition, references, rename, format, quick fix for Python and
+web.
+
+---
+
+## Now: the things your hands expect
+
+### Typing
+- [x] Type `` ` `` and `~` everywhere (⌥\ and ⌥5 on Italian - Pro)
+- [x] ⌥↑ / ⌥↓ move the line or selected lines
+- [x] ⇧⌥↑ / ⇧⌥↓ duplicate the line or selected lines
+- [x] Tab / ⇧Tab indent and outdent lines
+- [x] ⇧⌘K delete line
+- [x] ⌘Return new line below, ⇧⌘Return above
+- [x] ⌘X / ⌘C with nothing selected take the whole line
+- [x] Home behavior: ⌘← goes to the first non-space, then to column 1
+- [x] ⌃⇧J join lines
+- [ ] Highlight the matching bracket
+- [ ] Highlight other uses of the selected word
+- [ ] Trim trailing spaces and end with a newline on save
+
+### Multiple cursors
+- [ ] ⌘D select next occurrence
+- [ ] ⇧⌘L select all occurrences
+- [ ] ⌥-click adds a cursor, ⌥⌘↑ / ⌥⌘↓ add one above or below
+- [ ] Column selection by ⌥-drag
+
+### Split panes
+- [x] Up to 4 columns and 4 rows, mixed freely
+- [x] Drag a tab to an edge of a pane to split there, to the middle to move it
+- [x] Drag a file from the explorer the same way
+- [x] Drag the dividers to resize; double-click to even them out
+- [x] ⌘\ split right, ⇧⌘\ split down (menu items too, for layouts without `\`)
+- [x] ⌃⌘arrows move focus between panes
+- [x] A pane closes itself with its last tab
+- [x] Terminals and Git sit in panes like any file
+- [ ] The same file in two panes
+- [x] Zoom one pane to the whole window and back (⌃⌘Return)
+
+## Next: see problems at a glance
+
+- [x] Error and warning count in the toolbar; click to list them
+- [x] F8 / ⇧F8 next and previous problem
+- [x] The message written after the line, dimmed
+- [x] Colored marks on tabs
+- [ ] Colored marks on files in the explorer
+- [ ] Problems for files that aren't open (ask the server for the workspace)
+- [ ] Marks beside the scroll bar showing where problems and matches are
+- [ ] Click a `file:line` in terminal output to jump there
+- [ ] Python traceback lines become links
+- [ ] ShellCheck for shell scripts, ESLint for web
+
+## Next: get anywhere in two keys
+
+- [ ] Command palette (⇧⌘P), listing every menu command
+- [ ] Reopen closed tab (⇧⌘T)
+- [ ] Recent folders, and reopening the last one at launch
+- [ ] Restore tabs, panes, cursor and scroll after relaunch
+- [ ] Replace in folder, with a preview
+- [ ] Breadcrumb of folder and symbol above the editor
+- [ ] Outline of the file in the sidebar
+- [ ] ⌃Tab to the most recently used tab
+
+## Python
+
+- [ ] Run file (⌘R), and run selected lines
+- [ ] Find and choose the virtual environment
+- [ ] Format and sort imports with Ruff on save
+- [ ] Parameter hints while typing a call
+- [ ] pytest: run the test at the cursor, the file, or all
+- [ ] Debugger with breakpoints
+
+## Shell
+
+- [ ] ShellCheck and shfmt
+- [ ] Run selected lines in the terminal
+- [ ] Offer to make a new script executable
+
+## Web
+
+- [ ] `package.json` scripts as one-click runs
+- [ ] Live preview beside the code, reloading as you save
+- [ ] Prettier and ESLint, format on save
+- [ ] Emmet
+- [ ] Color swatches in CSS, with the system color picker
+- [ ] Close and rename HTML/JSX tags together
+- [ ] Image preview tabs
+- [ ] Markdown preview
+
+## Editor comfort
+
+- [ ] Folding
+- [ ] Sticky scroll: the current function's first line stays on top
+- [ ] Indent guides
+- [ ] Soft wrap switch (⌥Z)
+- [ ] Gutter change bars for Git, with revert and stage per hunk
+- [ ] Blame for the current line
+- [ ] Snippets
+- [ ] A switch to show hidden files in the explorer
+- [ ] `.editorconfig`, line endings and encodings
+
+## Settings and looks
+
+- [ ] A small Settings window: font, size, tab width, format on save
+- [ ] Choice of syntax themes, light and dark
+- [ ] Change keyboard shortcuts
+
+## Speed, always
+
+- [ ] Measure launch time and get it under 0.5 s
+- [ ] Open a folder and show the tree before anything else starts
+- [ ] Start language servers only when a file needs one, after it's on screen
+- [ ] Colors for the first screen in the same frame as the text
+- [ ] Keep a timing log in debug builds, so slowdowns are noticed
+- [ ] Check memory after closing windows and panes
+
+## Left out on purpose
+
+VS Code extensions, other platforms, remote development, settings sync,
+notebooks, a minimap, and languages beyond Python, shell and web.
+
+## Settled
+
+- **term-swift stays separate.** It is a reference for the terminal, not a
+  dependency.
+- **No Mac App Store.** The app is for personal use.
+- **Git gets one tab** with a graph, instead of a sidebar section.
+- **A terminal is just another tab.**
+- **Standard Apple look**, as described in [Design](docs/design.md).

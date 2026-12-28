@@ -53,12 +53,37 @@ struct ContentView: View {
         .focusedSceneValue(model)
         .focusedSceneValue(\.openFolder, openFolder)
         .task(id: folder) { await model.follow(folder) }
+        .background { PaneClickMonitor(model: model) }
         .onDisappear { model.windowDidClose() }
     }
 }
 
 extension FocusedValues {
     @Entry var openFolder: OpenFolderAction?
+}
+
+/// A click anywhere in a pane makes it the active one, whatever is in it.
+private struct PaneClickMonitor: View {
+    let model: WindowModel
+    @State private var monitor: Any?
+
+    var body: some View {
+        Color.clear
+            .onAppear {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak model] event in
+                    if let model, let window = event.window,
+                       let id = model.anchors.pane(at: event.locationInWindow, in: window),
+                       id != model.activePaneID, let pane = model.panes[id] {
+                        model.activate(pane)
+                    }
+                    return event
+                }
+            }
+            .onDisappear {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+            }
+    }
 }
 
 private struct WindowToolbar: ToolbarContent {
@@ -77,6 +102,7 @@ private struct WindowToolbar: ToolbarContent {
                     .help("Trust Folder")
             }
         }
+        ToolbarItem(placement: .primaryAction) { ProblemButton(model: model) }
         if model.canRun {
             ToolbarItem(placement: .primaryAction) {
                 Button("Run Script", systemImage: "play") { model.runSelected() }
@@ -89,6 +115,32 @@ private struct WindowToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button("New Terminal", systemImage: "terminal") { model.newTerminal() }
                 .help("New Terminal (⌘T)")
+        }
+    }
+}
+
+/// How many errors and warnings the open files have, while they have any.
+private struct ProblemButton: View {
+    let model: WindowModel
+
+    var body: some View {
+        let (errors, warnings) = model.problemCounts
+        if errors + warnings > 0 {
+            Button { model.show(.problems) } label: {
+                HStack(spacing: 8) {
+                    if errors > 0 { count(errors, "xmark.octagon.fill", .red) }
+                    if warnings > 0 { count(warnings, "exclamationmark.triangle.fill", .yellow) }
+                }
+            }
+            .help("Show Problems (F8 goes to the next)")
+            .accessibilityLabel("\(errors) errors, \(warnings) warnings")
+        }
+    }
+
+    private func count(_ number: Int, _ symbol: String, _ color: Color) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(number, format: .number).monospacedDigit()
         }
     }
 }

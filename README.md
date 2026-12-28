@@ -6,10 +6,10 @@ Electron, so it uses less memory and feels like an app Apple could have made. It
 personal project, for one user.
 
 > **Status: early.** It can open a folder, browse and manage its files, and edit
-> them in tabs with highlighting, next to terminals, and a Git tab with a
-> graph. Completion, errors, go to definition and rename work for web languages and
+> them in tabs and split panes with highlighting, next to terminals, and a Git
+> tab with a graph. Completion, errors, go to definition and rename work for web languages and
 > Python. Live preview and debugging are still plans. The
-> [roadmap](docs/roadmap.md) tracks progress.
+> [roadmap](ROADMAP.md) tracks progress.
 
 ## What it will do
 
@@ -32,7 +32,7 @@ personal project, for one user.
 | [Git](docs/git.md) | Source control features and how they call Git |
 | [Languages](docs/languages.md) | Web, Python and shell tooling, language servers, debugging |
 | [Performance](docs/performance.md) | Memory and speed targets, and how to measure them |
-| [Roadmap](docs/roadmap.md) | Milestones in build order, and open questions |
+| [Roadmap](ROADMAP.md) | What is built and what comes next |
 
 ## Requirements
 

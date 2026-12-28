@@ -67,6 +67,10 @@ final class WindowModel {
     var errorMessage: String?
 
     init() {
+        let first = Pane()
+        layout = .pane(first.id)
+        panes = [first.id: first]
+        activePaneID = first.id
         Self.registry.add(self)
     }
 
@@ -123,7 +127,8 @@ final class WindowModel {
         self.root = root
         isTrusted = TrustedFolders.contains(folder)
         if isTrusted { startGit() }
-        isAskingForTrust = !isTrusted
+        // A preview can't put up an alert while its window is being made.
+        isAskingForTrust = !isTrusted && ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1"
 
         // Listen first, so no change is missed while reading.
         let changes = FolderWatcher.changes(in: folder)
@@ -147,8 +152,10 @@ final class WindowModel {
         git = nil
         intelligence?.stop()
         intelligence = nil
-        tabs = []
-        selectedID = nil
+        layout = .pane(activePaneID)
+        panes = [activePaneID: Pane(id: activePaneID)]
+        zoomedPaneID = nil
+        drag = nil
         previewID = nil
         root = nil
         folder = nil
@@ -208,10 +215,19 @@ final class WindowModel {
         }
     }
 
-    // MARK: Tabs
+    // MARK: Tabs and panes
 
-    private(set) var tabs: [Tab] = []
-    private(set) var selectedID: Tab.ID?
+    /// How the window is divided, and what each part holds.
+    private(set) var layout: PaneTree<Pane.ID>
+    private(set) var panes: [Pane.ID: Pane]
+    /// The pane with the keyboard, where new tabs open.
+    private(set) var activePaneID: Pane.ID
+    /// A pane filling the whole window for now.
+    private(set) var zoomedPaneID: Pane.ID?
+    /// A tab or file being dragged, and where it would go.
+    var drag: PaneDrag?
+    /// Where panes and tabs are on screen, for dropping onto them.
+    @ObservationIgnored let anchors = PaneAnchors()
     /// The one tab that the next previewed file replaces.
     private(set) var previewID: Tab.ID?
     /// The tab that should get the keyboard as soon as it's on screen.
@@ -222,13 +238,28 @@ final class WindowModel {
     /// A tab that's waiting for an answer before it closes.
     var closing: Tab?
 
-    var selected: Tab? { selectedID.flatMap(tab(for:)) }
+    var activePane: Pane { panes[activePaneID]! }
+    var orderedPanes: [Pane] { layout.ids.compactMap { panes[$0] } }
+    var paneCount: Int { panes.count }
+    /// The tabs of every pane.
+    var tabs: [Tab] { orderedPanes.flatMap(\.tabs) }
+    var selectedID: Tab.ID? { activePane.selectedID }
+    var selected: Tab? { activePane.selected }
     var selectedDocument: Document? { selected?.document }
     var documents: [Document] { tabs.compactMap(\.document) }
     var hasUnsavedChanges: Bool { documents.contains(where: \.isDirty) }
     var hasRunningCommands: Bool { tabs.contains { $0.terminal?.runningCommand != nil } }
 
-    func tab(for id: Tab.ID) -> Tab? { tabs.first { $0.id == id } }
+    func tab(for id: Tab.ID) -> Tab? {
+        for pane in panes.values {
+            if let tab = pane.tabs.first(where: { $0.id == id }) { return tab }
+        }
+        return nil
+    }
+
+    func pane(containing id: Tab.ID) -> Pane? {
+        panes.values.first { pane in pane.tabs.contains { $0.id == id } }
+    }
 
     /// Opens a file, or goes to its tab. A preview is replaced by the next
     /// one, unless it's edited or opened for real first.
@@ -246,21 +277,17 @@ final class WindowModel {
             }
             return
         }
-        let document = Document(url: url, mayBeNew: mayBeNew)
-        document.window = self
+        let document = makeDocument(url, mayBeNew: mayBeNew)
         if let place { document.show(place) }
-        // An edited preview becomes a normal tab.
-        document.onEdit = { [weak self, weak document] in
-            if let self, let document, previewID == document.id { previewID = nil }
-        }
         let tab = Tab.file(document)
         if asPreview {
-            if let index = tabs.firstIndex(where: { $0.id == previewID }), tabs[index].document?.isDirty != true {
-                if let old = tabs[index].document {
+            let pane = activePane
+            if let index = pane.tabs.firstIndex(where: { $0.id == previewID }), pane.tabs[index].document?.isDirty != true {
+                if let old = pane.tabs[index].document {
                     old.editor?.closePanels()
                     intelligence?.didClose(old)
                 }
-                tabs[index] = tab
+                pane.tabs[index] = tab
             } else {
                 insertAfterSelected(tab)
             }
@@ -271,6 +298,16 @@ final class WindowModel {
             activate(tab)
         }
         Task { await document.load() }
+    }
+
+    private func makeDocument(_ url: URL, mayBeNew: Bool = false) -> Document {
+        let document = Document(url: url, mayBeNew: mayBeNew)
+        document.window = self
+        // An edited preview becomes a normal tab.
+        document.onEdit = { [weak self, weak document] in
+            if let self, let document, previewID == document.id { previewID = nil }
+        }
+        return document
     }
 
     /// Opens a terminal in a folder, or in the workspace, and then may run a
@@ -301,12 +338,26 @@ final class WindowModel {
     }
 
     private func insertAfterSelected(_ tab: Tab) {
-        let index = tabs.firstIndex { $0.id == selectedID }.map { $0 + 1 } ?? tabs.endIndex
-        tabs.insert(tab, at: index)
+        let pane = activePane
+        let index = pane.tabs.firstIndex { $0.id == pane.selectedID }.map { $0 + 1 } ?? pane.tabs.endIndex
+        pane.tabs.insert(tab, at: index)
     }
 
+    /// Shows a tab in its pane and makes that pane the active one.
     func select(_ tab: Tab) {
-        selectedID = tab.id
+        guard let pane = pane(containing: tab.id) else { return }
+        pane.selectedID = tab.id
+        activate(pane)
+    }
+
+    /// Makes a pane the active one, such as after a click in it.
+    func activate(_ pane: Pane) {
+        if activePaneID != pane.id { activePaneID = pane.id }
+        if zoomedPaneID != nil, zoomedPaneID != pane.id { zoomedPaneID = pane.id }
+        guard let tab = pane.selected else {
+            if explorerSelection != nil { explorerSelection = nil }
+            return
+        }
         switch tab {
         case .file(let document):
             lastFileID = tab.id
@@ -330,22 +381,14 @@ final class WindowModel {
     }
 
     func select(at index: Int) {
+        let tabs = activePane.tabs
         if tabs.indices.contains(index) { activate(tabs[index]) }
     }
 
     func selectNeighbor(offset: Int) {
+        let tabs = activePane.tabs
         guard let index = tabs.firstIndex(where: { $0.id == selectedID }) else { return }
         activate(tabs[(index + offset + tabs.count) % tabs.count])
-    }
-
-    func move(_ difference: ReorderDifference<Tab.ID, ReorderableSingleCollectionIdentifier>) {
-        let moved = tabs.filter { difference.sources.contains($0.id) }
-        var rest = tabs.filter { !difference.sources.contains($0.id) }
-        switch difference.destination.position {
-        case .before(let id): rest.insert(contentsOf: moved, at: rest.firstIndex { $0.id == id } ?? rest.endIndex)
-        case .end: rest.append(contentsOf: moved)
-        }
-        tabs = rest
     }
 
     /// Closes a tab, asking first if that would lose edits or stop a program.
@@ -364,20 +407,148 @@ final class WindowModel {
     }
 
     func close(_ tab: Tab) {
-        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        guard let pane = pane(containing: tab.id), let index = pane.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.terminal?.terminate()
         if let document = tab.document {
             document.editor?.closePanels()
             intelligence?.didClose(document)
         }
-        tabs.remove(at: index)
-        guard selectedID == tab.id else { return }
-        if tabs.isEmpty {
-            selectedID = nil
-            explorerSelection = nil
-        } else {
-            activate(tabs[min(index, tabs.count - 1)])
+        let wasActive = pane.id == activePaneID
+        take(at: index, from: pane)
+        if pane.tabs.isEmpty, panes.count > 1 {
+            close(pane)
+        } else if wasActive {
+            if let next = pane.selected { activate(next) } else { explorerSelection = nil }
         }
+    }
+
+    /// Removes a tab from a pane, showing its neighbor if it was selected.
+    private func take(at index: Int, from pane: Pane) {
+        let tab = pane.tabs.remove(at: index)
+        if pane.selectedID == tab.id {
+            pane.selectedID = pane.tabs.isEmpty ? nil : pane.tabs[min(index, pane.tabs.count - 1)].id
+        }
+    }
+
+    // MARK: Panes
+
+    /// Removes an empty pane and gives its room to the others.
+    func close(_ pane: Pane) {
+        guard pane.tabs.isEmpty, panes.count > 1, let index = layout.ids.firstIndex(of: pane.id),
+              let rest = layout.removing(pane.id)
+        else { return }
+        layout = rest
+        panes[pane.id] = nil
+        if zoomedPaneID == pane.id { zoomedPaneID = nil }
+        guard activePaneID == pane.id, let next = panes[rest.ids[max(0, index - 1)]] else { return }
+        activePaneID = next.id
+        if let tab = next.selected { activate(tab) } else { activate(next) }
+    }
+
+    func canSplit(_ pane: Pane, at edge: PaneEdge) -> Bool {
+        layout.splitting(pane.id, at: edge, adding: UUID()) != nil
+    }
+
+    /// Adds an empty pane beside another. Returns nil if there's no more room.
+    private func addPane(beside pane: Pane, at edge: PaneEdge) -> Pane? {
+        let new = Pane()
+        guard let result = layout.splitting(pane.id, at: edge, adding: new.id) else { return nil }
+        panes[new.id] = new
+        layout = result
+        zoomedPaneID = nil
+        return new
+    }
+
+    /// Splits the active pane. The selected tab moves over, unless it's the
+    /// only one, which leaves the new pane empty for what's opened next.
+    func split(_ edge: PaneEdge) {
+        let pane = activePane
+        if pane.tabs.count > 1, let id = pane.selectedID {
+            move(id, to: .edge(edge), of: pane)
+        } else if let new = addPane(beside: pane, at: edge) {
+            activePaneID = new.id
+            explorerSelection = nil
+            NSApp.keyWindow?.makeFirstResponder(nil)
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    /// Moves a tab to a pane, or into a new one beside it.
+    func move(_ id: Tab.ID, to place: PaneDrag.Place, of target: Pane) {
+        guard let source = pane(containing: id), let from = source.tabs.firstIndex(where: { $0.id == id }) else { return }
+        let tab = source.tabs[from]
+        var destination = target
+        var index: Int
+        switch place {
+        case .edge(let edge):
+            // Alone in its pane, a tab has nowhere to split off to.
+            if source === target, source.tabs.count == 1 { return }
+            guard let new = addPane(beside: target, at: edge) else { return NSSound.beep() }
+            destination = new
+            index = 0
+        case .center:
+            if source === target { return }
+            index = target.tabs.count
+        case .tab(let position):
+            index = position
+            if source === target, from < position { index -= 1 }
+        }
+        take(at: from, from: source)
+        destination.tabs.insert(tab, at: min(max(0, index), destination.tabs.count))
+        destination.selectedID = id
+        if previewID == id { previewID = nil }
+        activate(tab)
+        if source !== destination, source.tabs.isEmpty { close(source) }
+    }
+
+    /// Puts a file dragged from the explorer in a pane.
+    func open(_ url: URL, at place: PaneDrag.Place, of target: Pane) {
+        if let existing = tabs.first(where: { $0.document?.url == url }) {
+            // The preview that the press just opened has to stay put.
+            if previewID == existing.id { previewID = nil }
+            // Alone in the target, it's already where it was dragged.
+            return move(existing.id, to: place, of: target)
+        }
+        var destination = target
+        var index = target.tabs.count
+        if case .edge(let edge) = place {
+            guard let new = addPane(beside: target, at: edge) else { return NSSound.beep() }
+            destination = new
+            index = 0
+        } else if case .tab(let position) = place {
+            index = position
+        }
+        let document = makeDocument(url)
+        let tab = Tab.file(document)
+        destination.tabs.insert(tab, at: min(max(0, index), destination.tabs.count))
+        destination.selectedID = tab.id
+        activate(tab)
+        Task { await document.load() }
+    }
+
+    func focusPane(_ edge: PaneEdge) {
+        guard let id = layout.neighbor(of: activePaneID, toward: edge), let pane = panes[id] else { return NSSound.beep() }
+        activePaneID = id
+        if let tab = pane.selected {
+            activate(tab)
+        } else {
+            activate(pane)
+            NSApp.keyWindow?.makeFirstResponder(nil)
+        }
+    }
+
+    func toggleZoom() {
+        zoomedPaneID = zoomedPaneID == nil && panes.count > 1 ? activePaneID : nil
+        selected.map(activate)
+    }
+
+    func moveDivider(at path: [Int], index: Int, to share: Double) {
+        layout = layout.moving(dividerAt: path, index: index, to: share)
+    }
+
+    func evenPanes(at path: [Int]) {
+        layout = layout.evening(at: path)
     }
 
     // MARK: Jumping
@@ -454,6 +625,46 @@ final class WindowModel {
         let results = await TextSearch.results(for: places, in: folder, openTexts: unsavedTexts)
         search.show(.init(title: title, results: results))
         show(.search)
+    }
+
+    // MARK: Problems
+
+    /// The errors and warnings in all open files.
+    var problemCounts: (errors: Int, warnings: Int) {
+        documents.reduce(into: (0, 0)) { counts, document in
+            for problem in document.problems {
+                if problem.severity == .error { counts.0 += 1 }
+                if problem.severity == .warning { counts.1 += 1 }
+            }
+        }
+    }
+
+    /// Goes to the next or previous error or warning, in this file first and
+    /// then in the other open ones.
+    func goToProblem(forward: Bool) {
+        let documents = documents
+        let current = documents.firstIndex { $0.id == selectedDocument?.id }
+        let cursor = selectedDocument?.editor?.textView.selectedRange().location ?? 0
+        func places(_ document: Document) -> [NSRange] {
+            let ranges = document.problems.filter { $0.severity != .hint }.map(\.range).sorted { $0.location < $1.location }
+            return forward ? ranges : ranges.reversed()
+        }
+        if let current, let next = places(documents[current]).first(where: { forward ? $0.location > cursor : $0.location < cursor }) {
+            return show(next, in: documents[current])
+        }
+        // Round through the other files and back to the start of this one.
+        let count = documents.count
+        for step in 0..<count {
+            let index = ((current ?? 0) + (forward ? step + 1 : count - step - 1)) % count
+            if let first = places(documents[index]).first { return show(first, in: documents[index]) }
+        }
+        NSSound.beep()
+    }
+
+    private func show(_ range: NSRange, in document: Document) {
+        history.willJump(from: currentPlace)
+        activate(.file(document))
+        document.show(.range(range))
     }
 
     // MARK: Changing code

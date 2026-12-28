@@ -42,6 +42,10 @@ using system components as they are and leaving things out.
 | Trailing side | `.inspector` | Live preview, file history |
 | Settings | `Settings` scene | Standard form, opened with ⌘, |
 
+The content area can be split into panes, up to four side by side and four
+above one another. Each has its own tabs. Dragging a tab, or a file from the
+explorer, to the edge of a pane splits it there.
+
 There is no status bar. The branch goes in the toolbar, and the line, column and
 language are at the end of the tab bar.
 
@@ -101,6 +105,15 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Show or hide preview | ⌥⌘P |
 | Find / find in folder | ⌘F / ⇧⌘F |
 | Toggle comment | ⌘/ |
+| Move line up / down | ⌥↑ / ⌥↓ |
+| Copy line up / down | ⇧⌥↑ / ⇧⌥↓ |
+| Delete line | ⇧⌘K |
+| New line below / above | ⌘Return / ⇧⌘Return |
+| Join lines | ⌃⇧J |
+| Split right / down | ⌘\\ / ⇧⌘\\ |
+| Focus another pane | ⌃⌘arrows |
+| Zoom pane | ⌃⌘Return |
+| Next / previous problem | F8 / ⇧F8 |
 | Select next occurrence | ⌘D |
 | Go to definition | ⌃⌘J, or ⌘-click |
 | Find references | ⌃⌘R |

@@ -6,7 +6,7 @@ Priorities:
 - **P2**: expected soon after
 - **P3**: nice to have
 
-The [roadmap](roadmap.md) says when each one gets built.
+The [roadmap](../ROADMAP.md) says when each one gets built.
 
 ## Workspace and file explorer
 

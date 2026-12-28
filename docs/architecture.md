@@ -96,12 +96,20 @@ The grammars are pinned to exact versions, and their queries are copied into
 `Syntax/Queries`. JavaScript, CSS and Python stay on 0.23, because the package
 files of 0.25 leave out a source file and don't link.
 
-### Tabs and memory
+### Tabs, panes and memory
 
-SwiftUI keeps the items and views of a reorderable container after they're
-gone. Views inside the tab bar's `ForEach` must not hold a `Document` or a
-`TerminalSession`, only its ID and plain values. Otherwise closed tabs stay in
-memory.
+A window's layout is a tree of splits (`PaneTree`, in `Workspace`), and each
+pane has its own tabs. The panes are drawn as siblings at frames worked out
+from the tree, so splitting never rebuilds the views already there.
+
+Tabs are dragged with a SwiftUI `DragGesture`, not the system's drag and drop:
+it moves tabs between panes the same way it reorders them, and the text views
+don't take the drop as text. Where panes and tabs are is asked of small AppKit
+views behind them.
+
+SwiftUI can keep the items of a list after they're gone. Views inside the tab
+bar's `ForEach` must not hold a `Document` or a `TerminalSession`, only its ID
+and plain values. Otherwise closed tabs stay in memory.
 
 ## Watching files
 

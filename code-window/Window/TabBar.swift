@@ -5,26 +5,28 @@ import Syntax
 /// The open files and terminals, with details of the selected one at the end.
 struct TabBar: View {
     let model: WindowModel
+    let pane: Pane
+
+    private var isActive: Bool { model.activePaneID == pane.id }
 
     var body: some View {
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
-                        ForEach(model.tabs.map(TabReference.init)) { tab in
-                            TabSlot(tab: tab, model: model)
+                        ForEach(pane.tabs.map(TabReference.init)) { tab in
+                            TabSlot(tab: tab, model: model, pane: pane)
                         }
-                        .reorderable()
                     }
                     .padding(.horizontal, 6)
-                    .reorderContainer(for: TabReference.self) { model.move($0) }
                 }
                 .scrollIndicators(.never)
-                .onChange(of: model.selectedID) { _, id in
+                .onChange(of: pane.selectedID) { _, id in
                     if let id { proxy.scrollTo(id) }
                 }
             }
-            switch model.selected {
+            // Only one pane says where the cursor is, to leave room for tabs.
+            switch isActive ? pane.selected : nil {
             case .file(let document) where document.state == .ready:
                 CursorPosition(document: document)
             case .terminal(let session):
@@ -43,12 +45,16 @@ struct TabBar: View {
         .frame(height: 34)
         .background(Color(nsColor: SyntaxTheme.background))
         .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .top) {
+            if isActive, model.paneCount > 1 { Color.accentColor.frame(height: 2) }
+        }
+        .background { FrameReporter { [anchors = model.anchors, id = pane.id] in anchors.tabBars.setObject($0, forKey: id as NSUUID) } }
     }
 }
 
-/// Stands in for a tab while reordering. SwiftUI keeps the items and
-/// views of a reorderable container after they're gone, so nothing in a tab
-/// may hold the document or terminal itself, or it would stay in memory.
+/// Stands in for a tab. SwiftUI can keep the items of a list after they're
+/// gone, so nothing in a tab holds the document or terminal itself, or it
+/// would stay in memory.
 private struct TabReference: Identifiable {
     let id: Tab.ID
 
@@ -59,16 +65,18 @@ private struct TabReference: Identifiable {
 private struct TabSlot: View {
     let tab: TabReference
     let model: WindowModel
+    let pane: Pane
 
     var body: some View {
         HStack(spacing: 0) {
             if let content = model.tab(for: tab.id) {
                 TabItem(
                     id: tab.id, name: content.name, detail: content.detail, status: status(of: content),
-                    symbol: symbol(of: content), isSelected: model.selectedID == tab.id,
-                    isPreview: model.previewID == tab.id, model: model)
+                    symbol: symbol(of: content), isSelected: pane.selectedID == tab.id,
+                    isPreview: model.previewID == tab.id, problem: worstProblem(of: content), model: model)
             }
         }
+        .background { FrameReporter { [anchors = model.anchors, id = tab.id] in anchors.tabs.setObject($0, forKey: id as NSUUID) } }
     }
 
     private func status(of tab: Tab) -> TabItem.Status {
@@ -77,6 +85,10 @@ private struct TabSlot: View {
         case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
         case .git: .normal
         }
+    }
+
+    private func worstProblem(of tab: Tab) -> Problem.Severity? {
+        tab.document?.problems.lazy.map(\.severity).filter { $0 != .hint }.min { $0.rawValue < $1.rawValue }
     }
 
     /// Files have an icon of their own.
@@ -99,6 +111,7 @@ private struct TabItem: View {
     let symbol: String?
     let isSelected: Bool
     let isPreview: Bool
+    let problem: Problem.Severity?
     let model: WindowModel
     @State private var isHovering = false
 
@@ -115,6 +128,9 @@ private struct TabItem: View {
             Text(verbatim: name)
                 .italic(isPreview)
                 .lineLimit(1)
+                .foregroundStyle(problem == .error ? AnyShapeStyle(.red) : problem == .warning ? AnyShapeStyle(.orange) : AnyShapeStyle(isSelected ? .primary : .secondary))
+            // Color alone wouldn't show it to everyone.
+            if let problem { ProblemIcon(severity: problem).imageScale(.small) }
             Button(action: close) {
                 // A dot marks unsaved changes or a running command, until the
                 // pointer is over it.
@@ -138,6 +154,10 @@ private struct TabItem: View {
         .contentShape(.rect)
         .onHover { isHovering = $0 }
         .onTapGesture(perform: activate)
+        .gesture(
+            DragGesture(minimumDistance: 5)
+                .onChanged { _ in model.dragMoved(.tab(id)) }
+                .onEnded { _ in model.dragEnded() })
         .help(Text(verbatim: detail))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

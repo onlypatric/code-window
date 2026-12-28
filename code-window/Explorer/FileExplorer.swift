@@ -91,6 +91,12 @@ private struct FileLabel: View {
             if !item.isDirectory { model.open(item.url) }
         })
         .contextMenu { FileMenu(item: item, model: model) }
+        // A file can be dragged onto a pane, to open it there.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 8)
+                .onChanged { _ in if !item.isDirectory { model.dragMoved(.file(item.url)) } }
+                .onEnded { _ in if !item.isDirectory { model.dragEnded() } },
+            isEnabled: model.renaming != item.url)
     }
 }
 
