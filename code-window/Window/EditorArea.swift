@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The tabs and the selected file.
+/// The tabs and what the selected one shows.
 struct EditorArea: View {
     let model: WindowModel
 
@@ -8,14 +8,21 @@ struct EditorArea: View {
         VStack(spacing: 0) {
             if !model.tabs.isEmpty { TabBar(model: model) }
             Group {
-                if let document = model.selected {
-                    DocumentView(document: document)
+                switch model.selected {
+                case .file(let document):
+                    DocumentView(document: document, model: model)
                         .id(document.id)
-                } else {
+                case .terminal(let session):
+                    TabContent(view: session.view) { [weak model, id = session.id] in model?.tabDidAppear(id) }
+                        .padding(.leading, 8)
+                        .id(session.id)
+                case nil:
                     ContentUnavailableView {
-                        Label("No Editor", systemImage: "doc.text")
+                        Label("No Open Tabs", systemImage: "doc.text")
                     } description: {
-                        if model.folder != nil { Text("Choose a file, or press ⇧⌘O to find one.") }
+                        if model.folder != nil {
+                            Text("Choose a file, or press ⇧⌘O to find one. ⌘T opens a terminal.")
+                        }
                     }
                 }
             }
@@ -27,13 +34,16 @@ struct EditorArea: View {
 
 private struct DocumentView: View {
     let document: Document
+    let model: WindowModel
 
     var body: some View {
         switch document.state {
         case .loading:
             Color.clear
         case .ready:
-            if let editor = document.editor { CodeEditorHost(document: document, editor: editor) }
+            if let editor = document.editor {
+                TabContent(view: editor.view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
+            }
         case .unsupported(let reason):
             ContentUnavailableView {
                 Label("Can’t Show This File", systemImage: "doc.questionmark")
@@ -43,14 +53,5 @@ private struct DocumentView: View {
                 Button("Open in Default App") { NSWorkspace.shared.open(document.url) }
             }
         }
-    }
-}
-
-/// The bottom panel for shell tabs. Empty until terminals exist.
-struct TerminalPanel: View {
-    var body: some View {
-        ContentUnavailableView("No Terminal", systemImage: "terminal")
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .textBackgroundColor))
     }
 }

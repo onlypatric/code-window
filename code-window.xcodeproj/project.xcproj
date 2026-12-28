@@ -11,7 +11,16 @@
     ],
   },
   "packages": [
-    { "kind": "local", "path": "Packages/CodeWindowCore" },
+    {
+      "kind": "local",
+      "path": "Packages/CodeWindowCore",
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/migueldeicaza/SwiftTerm.git",
+      "version": {
+        "up-to-next-major-version": "1.99.6",
+      },
+    },
   ],
   "files": [
     { "kind": "folder", "path": "code-window", "target-membership": [ "code-window" ] },
@@ -36,11 +45,14 @@
       ],
       "package-product-members": [
         {
+          "product-name": "Syntax",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "Workspace",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
-          "product-name": "Syntax",
+        }, {
+          "package": "SwiftTerm",
+          "product-name": "SwiftTerm",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

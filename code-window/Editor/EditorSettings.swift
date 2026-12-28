@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftTerm
 
 /// Preferences for every editor.
 @Observable
@@ -21,6 +22,11 @@ final class EditorSettings {
     func setFontSize(_ size: CGFloat) {
         fontSize = min(max(size, 8), 36)
         UserDefaults.standard.set(fontSize, forKey: Self.fontSizeKey)
-        for document in WindowModel.all.flatMap(\.tabs) { document.editor?.apply(font: font) }
+        for tab in WindowModel.all.flatMap(\.tabs) {
+            switch tab {
+            case .file(let document): document.editor?.apply(font: font)
+            case .terminal(let session): session.view.font = font
+            }
+        }
     }
 }

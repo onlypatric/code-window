@@ -17,7 +17,7 @@ imports it or changes it, and the two can develop in different directions.
 | `ShellTerminalView.swift` | Adapt: Metal setup, click handling, hosting the view in SwiftUI |
 | `ZshIntegration.swift` | Adapt: the zsh startup files and hooks, under new names |
 | `TerminalSession.swift` | Adapt the shell, folder, command and `edit` parts |
-| `SessionNotifier.swift` | Use as a guide for a smaller version |
+| `SessionNotifier.swift` | Use as a guide for a smaller version, later |
 | SSH, Touch ID lock, Mr.Shell, themes, settings | Leave out |
 
 ## What to do differently
@@ -34,43 +34,36 @@ imports it or changes it, and the two can develop in different directions.
 4. **Settings.** Pass font, colors and scrollback in as a value rather than
    reading app settings from inside the session.
 
-## Shape
+## How it works
 
-```swift
-struct TerminalConfiguration {
-    var font: NSFont
-    var foreground: NSColor
-    var background: NSColor
-    var scrollback: Int
-}
+`TerminalSession` owns one shell and its view, so the shell keeps running while
+another tab is selected. `Tab` is either a file or a session, and the window
+treats both the same way.
 
-@Observable
-final class TerminalSession: Identifiable {
-    private(set) var currentDirectory: String?
-    private(set) var runningCommand: String?
-    private(set) var lastExitCode: Int?
+- New terminals start in the workspace folder. In a folder that isn't trusted,
+  the app asks first, because a shell can run a project's code.
+- `edit FILE` opens files in tabs. A missing file is created when it's saved.
+- **Run Script** (⌘R) saves the script and types its command into a terminal, so
+  you see exactly what ran. It uses an idle terminal or opens a new one, and
+  never types into a running program. Anything half typed is removed first;
+  Control-Y brings it back.
+- An executable script with a `#!` line runs by itself. Otherwise the program in
+  that line runs it, or the shell its name suggests.
+- `exit` closes the tab.
 
-    var onEditRequest: ((String) -> Void)?
-    var onCommandFinished: ((FinishedCommand) -> Void)?
-    var onExit: (() -> Void)?
+## Things to know before changing it
 
-    init(directory: String, configuration: TerminalConfiguration)
-    func type(_ text: String, run: Bool)
-    func terminate()
-}
-```
-
-It lives in the app target, in a `Terminal` folder, since it is mostly views.
-
-## How it behaves
-
-- New shells start in the workspace folder.
-- `edit FILE` opens the file in an editor tab.
-- Run buttons type the command into a shell tab, so you see exactly what ran and
-  can press the up arrow to repeat it. They use an idle shell or open a new one,
-  and never type into a running program.
-- Paths are quoted before they are typed.
-- Closing a tab with a running command asks first.
+1. **Send a command in one piece.** SwiftTerm's `pasteText` arrives later than
+   keys sent after it, so Return would come first.
+2. **File names are quoted, control characters included.** A name could
+   otherwise contain key presses.
+3. **Ending a shell takes care.** SwiftTerm's `terminate()` sends SIGTERM, which
+   shells ignore, and it kills the shell half a second after its view is gone.
+   Killing or interrupting zsh while it saves its history leaves
+   `~/.zsh_history.LOCK` behind, and other shells then wait about 8 seconds.
+   So `TerminalSession.terminate` stops the program, waits for the prompt, hangs
+   up the shell, and keeps the view until the shell has ended.
+4. **Hidden terminals turn Metal off,** because its buffers are large.
 
 ## Dependency
 

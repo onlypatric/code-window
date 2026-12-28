@@ -42,4 +42,12 @@ struct FileOperationsTests {
         _ = try FileOperations.duplicate(file)
         #expect(try Set(folder.names) == ["a.txt", "a copy.txt", "a copy 2.txt"])
     }
+
+    @Test func makeExecutableFollowsReadAccess() throws {
+        let file = try folder.addFile("run.sh")
+        try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.plainPath)
+        try FileOperations.makeExecutable(file)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.plainPath)[.posixPermissions] as? Int
+        #expect(mode == 0o750)
+    }
 }

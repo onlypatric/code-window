@@ -60,6 +60,14 @@ public enum FileOperations {
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 
+    /// Lets everyone who can read a script also run it.
+    public static func makeExecutable(_ url: URL) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.plainPath)
+        let mode = (attributes[.posixPermissions] as? Int) ?? 0o644
+        try FileManager.default.setAttributes(
+            [.posixPermissions: mode | (mode & 0o444) >> 2], ofItemAtPath: url.plainPath)
+    }
+
     private static func unusedURL(in folder: URL, base: String, fileExtension: String) -> URL {
         let suffix = fileExtension.isEmpty ? "" : "." + fileExtension
         var number = 1

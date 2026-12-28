@@ -52,7 +52,6 @@ Deleting always goes to the Trash, never a permanent delete.
 | Drag to reorder | P1 |
 | Preview tabs: a single click opens a temporary tab, editing keeps it | P2 |
 | Split the editor left/right and top/bottom | P2 |
-| Move a shell tab between the bottom panel and the editor area | P2 |
 | Reopen closed tab | P2 |
 
 ## Search and navigation

@@ -14,6 +14,10 @@ struct FileCommands: Commands {
             .keyboardShortcut("n")
             .disabled(model?.folder == nil)
 
+            Button("New Terminal") { model?.newTerminal() }
+                .keyboardShortcut("t")
+                .disabled(model == nil)
+
             Button("Open Folder…") {
                 (openFolder ?? OpenFolderAction(openWindow: openWindow))()
             }
@@ -31,8 +35,8 @@ struct FileCommands: Commands {
 
         CommandGroup(replacing: .saveItem) {
             Button(model?.selected == nil ? "Close Window" : "Close Tab") {
-                if let model, let document = model.selected {
-                    model.requestClose(document)
+                if let model, let tab = model.selected {
+                    model.requestClose(tab)
                 } else {
                     NSApp.keyWindow?.performClose(nil)
                 }
@@ -47,10 +51,10 @@ struct FileCommands: Commands {
             Divider()
 
             Button("Save") {
-                if let model, let document = model.selected { model.save(document) }
+                if let model, let document = model.selectedDocument { model.save(document) }
             }
             .keyboardShortcut("s")
-            .disabled(model?.selected?.isDirty != true)
+            .disabled(model?.selectedDocument?.isDirty != true)
 
             Button("Save All") { model?.saveAll() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
@@ -68,15 +72,16 @@ struct EditorCommands: Commands {
             Menu("Find") {
                 FindButton("Find…", .showFindInterface, "f", model: model)
                 FindButton("Find and Replace…", .showReplaceInterface, "f", [.command, .option], model: model)
+                    .disabled(model?.selectedDocument == nil)
                 FindButton("Find Next", .nextMatch, "g", model: model)
                 FindButton("Find Previous", .previousMatch, "g", [.command, .shift], model: model)
                 FindButton("Use Selection for Find", .setSearchString, "e", model: model)
             }
-            .disabled(model?.selected?.state != .ready)
+            .disabled(model?.selected == nil)
 
-            Button("Toggle Comment") { model?.selected?.editor?.textView.toggleComment() }
+            Button("Toggle Comment") { model?.selectedDocument?.editor?.textView.toggleComment() }
                 .keyboardShortcut("/")
-                .disabled(model?.selected?.state != .ready)
+                .disabled(model?.selectedDocument?.state != .ready)
         }
     }
 }
@@ -99,13 +104,8 @@ private struct FindButton: View {
     }
 
     var body: some View {
-        Button(title) {
-            // AppKit reads which action to do from the sender's tag.
-            let sender = NSMenuItem()
-            sender.tag = action.rawValue
-            model?.selected?.editor?.textView.performTextFinderAction(sender)
-        }
-        .keyboardShortcut(key, modifiers: modifiers)
+        Button(title) { model?.selected?.find(action) }
+            .keyboardShortcut(key, modifiers: modifiers)
     }
 }
 
@@ -126,8 +126,8 @@ struct ViewCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
-            Button(model?.isTerminalVisible == true ? "Hide Terminal" : "Show Terminal") {
-                model?.isTerminalVisible.toggle()
+            Button(model?.selected?.terminal == nil ? "Go to Terminal" : "Go to Editor") {
+                model?.switchToTerminal()
             }
             .keyboardShortcut("`", modifiers: .control)
             .disabled(model == nil)
@@ -149,7 +149,24 @@ struct ViewCommands: Commands {
     }
 }
 
-/// Tabs menu: moving between open files.
+/// Run menu: scripts.
+struct RunCommands: Commands {
+    @FocusedValue(WindowModel.self) private var model
+
+    var body: some Commands {
+        CommandMenu("Run") {
+            Button("Run Script") { model?.runSelected() }
+                .keyboardShortcut("r")
+                .disabled(model?.canRun != true)
+            Button("Make Script Executable") {
+                if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
+            }
+            .disabled(model?.canRun != true)
+        }
+    }
+}
+
+/// Tabs menu: moving between tabs.
 struct TabCommands: Commands {
     @FocusedValue(WindowModel.self) private var model
 

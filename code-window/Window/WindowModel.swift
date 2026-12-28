@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import Syntax
 import Workspace
 
 /// The lists the sidebar can show.
@@ -57,7 +58,6 @@ final class WindowModel {
 
     var sidebarSection = SidebarSection.files
     var columnVisibility = NavigationSplitViewVisibility.automatic
-    var isTerminalVisible = false
     var isOpenQuicklyVisible = false
     /// A failure to show in an alert.
     var errorMessage: String?
@@ -96,7 +96,7 @@ final class WindowModel {
         root.isExpanded = true
         for await change in changes {
             await root.refresh(after: change)
-            for document in tabs where change.affects(document.url.deletingLastPathComponent()) {
+            for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
             }
         }
@@ -105,6 +105,7 @@ final class WindowModel {
     /// Lets go of everything, so a closed window uses no memory and its
     /// discarded edits aren't asked about when quitting.
     func windowDidClose() {
+        for session in tabs.compactMap(\.terminal) { session.terminate() }
         tabs = []
         selectedID = nil
         previewID = nil
@@ -112,30 +113,54 @@ final class WindowModel {
         folder = nil
     }
 
-    func trustFolder() {
-        guard let folder else { return }
+    /// Something that needed a trusted folder, to do if the answer is yes.
+    @ObservationIgnored private var waitingForTrust: (() -> Void)?
+
+    func answerTrust(_ isTrusted: Bool) {
+        let action = waitingForTrust
+        waitingForTrust = nil
+        guard isTrusted, let folder else { return }
         TrustedFolders.add(folder)
-        isTrusted = true
+        self.isTrusted = true
+        action?()
+    }
+
+    /// Does something that can run a project's code, asking first if needed.
+    private func whenTrusted(_ action: @escaping () -> Void) {
+        if folder == nil || isTrusted {
+            action()
+        } else {
+            waitingForTrust = action
+            isAskingForTrust = true
+        }
     }
 
     // MARK: Tabs
 
-    private(set) var tabs: [Document] = []
-    private(set) var selectedID: Document.ID?
+    private(set) var tabs: [Tab] = []
+    private(set) var selectedID: Tab.ID?
     /// The one tab that the next previewed file replaces.
-    private(set) var previewID: Document.ID?
-    /// A file with unsaved changes that's waiting for an answer.
-    var closing: Document?
+    private(set) var previewID: Tab.ID?
+    /// The tab that should get the keyboard as soon as it's on screen.
+    @ObservationIgnored private var focusID: Tab.ID?
+    /// The last tab of each kind, for switching between code and terminal.
+    @ObservationIgnored private var lastFileID: Tab.ID?
+    @ObservationIgnored private var lastTerminalID: Tab.ID?
+    /// A tab that's waiting for an answer before it closes.
+    var closing: Tab?
 
-    var selected: Document? { selectedID.flatMap(tab(for:)) }
-    var hasUnsavedChanges: Bool { tabs.contains(where: \.isDirty) }
+    var selected: Tab? { selectedID.flatMap(tab(for:)) }
+    var selectedDocument: Document? { selected?.document }
+    var documents: [Document] { tabs.compactMap(\.document) }
+    var hasUnsavedChanges: Bool { documents.contains(where: \.isDirty) }
+    var hasRunningCommands: Bool { tabs.contains { $0.terminal?.runningCommand != nil } }
 
-    func tab(for id: Document.ID) -> Document? { tabs.first { $0.id == id } }
+    func tab(for id: Tab.ID) -> Tab? { tabs.first { $0.id == id } }
 
     /// Opens a file, or goes to its tab. A preview is replaced by the next
     /// one, unless it's edited or opened for real first.
-    func open(_ url: URL, asPreview: Bool = false) {
-        if let existing = tabs.first(where: { $0.url == url }) {
+    func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false) {
+        if let existing = tabs.first(where: { $0.document?.url == url }) {
             if asPreview {
                 select(existing)
             } else {
@@ -144,40 +169,78 @@ final class WindowModel {
             }
             return
         }
-        let document = Document(url: url)
+        let document = Document(url: url, mayBeNew: mayBeNew)
         // An edited preview becomes a normal tab.
         document.onEdit = { [weak self, weak document] in
             if let self, let document, previewID == document.id { previewID = nil }
         }
+        let tab = Tab.file(document)
         if asPreview {
-            if let index = tabs.firstIndex(where: { $0.id == previewID }), !tabs[index].isDirty {
-                tabs[index] = document
+            if let index = tabs.firstIndex(where: { $0.id == previewID }), tabs[index].document?.isDirty != true {
+                tabs[index] = tab
             } else {
-                insertAfterSelected(document)
+                insertAfterSelected(tab)
             }
-            previewID = document.id
+            previewID = tab.id
+            select(tab)
         } else {
-            insertAfterSelected(document)
-            document.focusEditor()
+            insertAfterSelected(tab)
+            activate(tab)
         }
-        select(document)
         Task { await document.load() }
     }
 
-    private func insertAfterSelected(_ document: Document) {
+    /// Opens a terminal in a folder, or in the workspace, and then may run a
+    /// command in it.
+    func newTerminal(in directory: URL? = nil, running command: String? = nil) {
+        whenTrusted { [self] in
+            let session = TerminalSession(directory: directory ?? folder ?? .homeDirectory)
+            session.onExit = { [weak self, weak session] in
+                if let self, let session, let tab = tab(for: session.id) { close(tab) }
+            }
+            session.onEdit = { [weak self] in self?.open($0, mayBeNew: true) }
+            let tab = Tab.terminal(session)
+            insertAfterSelected(tab)
+            activate(tab)
+            if let command { session.run(command) }
+        }
+    }
+
+    /// Goes to the last terminal, or from there back to the last file.
+    func switchToTerminal() {
+        if selected?.terminal != nil {
+            if let tab = lastFileID.flatMap(tab(for:)) ?? tabs.last(where: { $0.document != nil }) { activate(tab) }
+        } else if let tab = lastTerminalID.flatMap(tab(for:)) ?? tabs.last(where: { $0.terminal != nil }) {
+            activate(tab)
+        } else {
+            newTerminal()
+        }
+    }
+
+    private func insertAfterSelected(_ tab: Tab) {
         let index = tabs.firstIndex { $0.id == selectedID }.map { $0 + 1 } ?? tabs.endIndex
-        tabs.insert(document, at: index)
+        tabs.insert(tab, at: index)
     }
 
-    func select(_ document: Document) {
-        selectedID = document.id
-        if explorerSelection != document.url { explorerSelection = document.url }
+    func select(_ tab: Tab) {
+        selectedID = tab.id
+        switch tab {
+        case .file: lastFileID = tab.id
+        case .terminal: lastTerminalID = tab.id
+        }
+        let url = tab.document?.url
+        if explorerSelection != url { explorerSelection = url }
     }
 
-    /// Selects a tab and puts the keyboard in its editor.
-    func activate(_ document: Document) {
-        select(document)
-        document.focusEditor()
+    /// Selects a tab and puts the keyboard in it.
+    func activate(_ tab: Tab) {
+        select(tab)
+        focusID = tab.takeKeyboard() ? nil : tab.id
+    }
+
+    /// Called when a tab's view has just been placed on screen.
+    func tabDidAppear(_ id: Tab.ID) {
+        if focusID == id, let tab = tab(for: id), tab.takeKeyboard() { focusID = nil }
     }
 
     func select(at index: Int) {
@@ -189,7 +252,7 @@ final class WindowModel {
         activate(tabs[(index + offset + tabs.count) % tabs.count])
     }
 
-    func move(_ difference: ReorderDifference<Document.ID, ReorderableSingleCollectionIdentifier>) {
+    func move(_ difference: ReorderDifference<Tab.ID, ReorderableSingleCollectionIdentifier>) {
         let moved = tabs.filter { difference.sources.contains($0.id) }
         var rest = tabs.filter { !difference.sources.contains($0.id) }
         switch difference.destination.position {
@@ -199,26 +262,60 @@ final class WindowModel {
         tabs = rest
     }
 
-    /// Closes a tab, asking first if it has unsaved changes.
-    func requestClose(_ document: Document) {
-        if document.isDirty {
-            select(document)
-            closing = document
+    /// Closes a tab, asking first if that would lose edits or stop a program.
+    func requestClose(_ tab: Tab) {
+        let needsAnswer = switch tab {
+        case .file(let document): document.isDirty
+        case .terminal(let session): session.isBusy
+        }
+        if needsAnswer {
+            select(tab)
+            closing = tab
         } else {
-            close(document)
+            close(tab)
         }
     }
 
-    func close(_ document: Document) {
-        guard let index = tabs.firstIndex(where: { $0.id == document.id }) else { return }
+    func close(_ tab: Tab) {
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tab.terminal?.terminate()
         tabs.remove(at: index)
-        guard selectedID == document.id else { return }
+        guard selectedID == tab.id else { return }
         if tabs.isEmpty {
             selectedID = nil
             explorerSelection = nil
         } else {
             activate(tabs[min(index, tabs.count - 1)])
         }
+    }
+
+    // MARK: Running
+
+    /// Whether the selected file can be run.
+    var canRun: Bool { selectedDocument?.language == .shell && selectedDocument?.state == .ready }
+
+    /// Saves the selected script and runs it in a terminal, reusing one that
+    /// has nothing to do.
+    func runSelected() {
+        guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
+        whenTrusted { [self] in
+            let last = lastTerminalID.flatMap(tab(for:))
+            let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
+            let directory = idle?.terminal?.directory ?? folder ?? document.url.deletingLastPathComponent()
+            let command = ShellCommand.run(
+                script: document.url, from: directory, firstLine: document.editor?.firstLine ?? "",
+                isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath))
+            if let idle {
+                activate(idle)
+                idle.terminal?.run(command)
+            } else {
+                newTerminal(in: directory, running: command)
+            }
+        }
+    }
+
+    func makeExecutable(_ url: URL) {
+        perform { try FileOperations.makeExecutable(url) }
     }
 
     // MARK: Saving
@@ -229,7 +326,7 @@ final class WindowModel {
     func save(_ document: Document, overwriting: Bool = false) -> Bool {
         do {
             let isSaved = try document.save(overwriting: overwriting)
-            if !isSaved { select(document) }
+            if !isSaved { select(.file(document)) }
             return isSaved
         } catch {
             errorMessage = error.localizedDescription
@@ -240,7 +337,7 @@ final class WindowModel {
     /// Stops at the first file that can't be saved.
     @discardableResult
     func saveAll() -> Bool {
-        tabs.filter(\.isDirty).allSatisfy { save($0) }
+        documents.filter(\.isDirty).allSatisfy { save($0) }
     }
 
     // MARK: Explorer
@@ -250,7 +347,7 @@ final class WindowModel {
     var renaming: URL?
 
     func explorerDidSelect(_ url: URL) {
-        guard selected?.url != url, isFile(url) else { return }
+        guard selectedDocument?.url != url, isFile(url) else { return }
         open(url, asPreview: true)
     }
 
@@ -295,7 +392,7 @@ final class WindowModel {
         perform {
             let newURL = try FileOperations.rename(url, to: name)
             guard newURL != url else { return }
-            for document in tabs where document.url.isInside(url) {
+            for document in documents where document.url.isInside(url) {
                 let rest = document.url.plainPath.dropFirst(url.plainPath.count)
                 document.fileDidMove(to: URL(filePath: newURL.plainPath + rest, directoryHint: .notDirectory))
             }
@@ -317,7 +414,9 @@ final class WindowModel {
     func moveToTrash(_ url: URL) {
         perform {
             try FileOperations.moveToTrash(url)
-            for document in tabs where document.url.isInside(url) && !document.isDirty { close(document) }
+            for document in documents where document.url.isInside(url) && !document.isDirty {
+                close(.file(document))
+            }
             Task { await reveal(url.deletingLastPathComponent()) }
         }
     }

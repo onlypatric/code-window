@@ -1,7 +1,7 @@
 import SwiftUI
 import Syntax
 
-/// The open files, with where the cursor is at the end.
+/// The open files and terminals, with details of the selected one at the end.
 struct TabBar: View {
     let model: WindowModel
 
@@ -23,8 +23,20 @@ struct TabBar: View {
                     if let id { proxy.scrollTo(id) }
                 }
             }
-            if let document = model.selected, document.state == .ready {
+            switch model.selected {
+            case .file(let document) where document.state == .ready:
                 CursorPosition(document: document)
+            case .terminal(let session):
+                Text(verbatim: session.displayPath)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: 260)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+            default:
+                EmptyView()
             }
         }
         .frame(height: 34)
@@ -33,37 +45,47 @@ struct TabBar: View {
     }
 }
 
-/// Stands in for a document while reordering. SwiftUI keeps the items and
+/// Stands in for a tab while reordering. SwiftUI keeps the items and
 /// views of a reorderable container after they're gone, so nothing in a tab
-/// may hold the document itself, or closed files would stay in memory.
+/// may hold the document or terminal itself, or it would stay in memory.
 private struct TabReference: Identifiable {
-    let id: Document.ID
+    let id: Tab.ID
 
-    init(_ document: Document) { id = document.id }
+    init(_ tab: Tab) { id = tab.id }
 }
 
-/// Reads what a tab shows from its document.
+/// Reads what a tab shows from its document or terminal.
 private struct TabSlot: View {
     let tab: TabReference
     let model: WindowModel
 
     var body: some View {
         HStack(spacing: 0) {
-            if let document = model.tab(for: tab.id) {
+            if let content = model.tab(for: tab.id) {
                 TabItem(
-                    id: tab.id, name: document.name, path: document.url.path(percentEncoded: false),
-                    isDirty: document.isDirty, isSelected: model.selectedID == tab.id,
+                    id: tab.id, name: content.name, detail: content.detail, status: status(of: content),
+                    isTerminal: content.terminal != nil, isSelected: model.selectedID == tab.id,
                     isPreview: model.previewID == tab.id, model: model)
             }
+        }
+    }
+
+    private func status(of tab: Tab) -> TabItem.Status {
+        switch tab {
+        case .file(let document): document.isDirty ? .edited : .normal
+        case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
         }
     }
 }
 
 private struct TabItem: View {
-    let id: Document.ID
+    enum Status { case normal, edited, running, failed }
+
+    let id: Tab.ID
     let name: String
-    let path: String
-    let isDirty: Bool
+    let detail: String
+    let status: Status
+    let isTerminal: Bool
     let isSelected: Bool
     let isPreview: Bool
     let model: WindowModel
@@ -71,22 +93,29 @@ private struct TabItem: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            FileIcon(name: name)
-                .imageScale(.small)
+            if isTerminal {
+                Image(systemName: status == .failed ? "exclamationmark.circle" : "terminal")
+                    .foregroundStyle(status == .failed ? .red : .secondary)
+                    .imageScale(.small)
+            } else {
+                FileIcon(name: name)
+                    .imageScale(.small)
+            }
             Text(verbatim: name)
                 .italic(isPreview)
                 .lineLimit(1)
             Button(action: close) {
-                // A dot marks unsaved changes until the pointer is over it.
-                Image(systemName: isDirty && !isHovering ? "circle.fill" : "xmark")
+                // A dot marks unsaved changes or a running command, until the
+                // pointer is over it.
+                Image(systemName: hasDot && !isHovering ? "circle.fill" : "xmark")
                     .imageScale(.small)
-                    .scaleEffect(isDirty && !isHovering ? 0.7 : 1)
+                    .scaleEffect(hasDot && !isHovering ? 0.7 : 1)
                     .frame(width: 16, height: 16)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .opacity(isSelected || isHovering || isDirty ? 1 : 0)
+            .opacity(isSelected || isHovering || hasDot ? 1 : 0)
             .accessibilityHidden(true)
         }
         .font(.callout)
@@ -98,20 +127,31 @@ private struct TabItem: View {
         .contentShape(.rect)
         .onHover { isHovering = $0 }
         .onTapGesture(perform: activate)
-        .help(Text(verbatim: path))
+        .help(Text(verbatim: detail))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isDirty ? Text("\(name), edited") : Text(verbatim: name))
+        .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, activate)
         .accessibilityAction(named: "Close", close)
     }
 
+    private var hasDot: Bool { status == .edited || status == .running }
+
+    private var label: Text {
+        switch status {
+        case .edited: Text("\(name), edited")
+        case .running: Text("Terminal \(name), running")
+        case .failed: Text("Terminal \(name), last command failed")
+        case .normal: isTerminal ? Text("Terminal \(name)") : Text(verbatim: name)
+        }
+    }
+
     private func activate() {
-        if let document = model.tab(for: id) { model.activate(document) }
+        if let tab = model.tab(for: id) { model.activate(tab) }
     }
 
     private func close() {
-        if let document = model.tab(for: id) { model.requestClose(document) }
+        if let tab = model.tab(for: id) { model.requestClose(tab) }
     }
 }
 

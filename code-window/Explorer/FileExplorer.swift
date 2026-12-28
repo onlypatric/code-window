@@ -1,4 +1,5 @@
 import SwiftUI
+import Syntax
 import Workspace
 
 /// The file tree in the sidebar.
@@ -175,6 +176,12 @@ private struct FileMenu: View {
         Button("Move to Trash", role: .destructive) { model.moveToTrash(item.url) }
         Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+        Button("New Terminal Here") {
+            model.newTerminal(in: item.isDirectory ? item.url : item.url.deletingLastPathComponent())
+        }
+        if SourceLanguage(fileName: item.name) == .shell {
+            Button("Make Executable") { model.makeExecutable(item.url) }
+        }
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(item.url.plainPath, forType: .string)

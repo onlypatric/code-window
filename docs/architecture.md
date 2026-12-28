@@ -4,7 +4,7 @@
 
 ```text
 ┌──────────────────────── Code Window.app ─────────────────────────┐
-│  SwiftUI: window, sidebar, tabs, panels, settings                │
+│  SwiftUI: window, sidebar, tabs, settings                        │
 │  AppKit:  text editor (NSTextView), terminal (SwiftTerm)         │
 ├──────────────────────────────────────────────────────────────────┤
 │  Workspace      Syntax         Git          LanguageClient       │
@@ -99,8 +99,9 @@ files of 0.25 leave out a source file and don't link.
 ### Tabs and memory
 
 SwiftUI keeps the items and views of a reorderable container after they're
-gone. Views inside the tab bar's `ForEach` must not hold a `Document`, only its
-ID and plain values. Otherwise closed files stay in memory.
+gone. Views inside the tab bar's `ForEach` must not hold a `Document` or a
+`TerminalSession`, only its ID and plain values. Otherwise closed tabs stay in
+memory.
 
 ## Watching files
 

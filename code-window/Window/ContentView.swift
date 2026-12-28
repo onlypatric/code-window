@@ -24,7 +24,7 @@ struct OpenFolderAction {
     }
 }
 
-/// One window: the sidebar, the editor, and the terminal panel under it.
+/// One window: the sidebar, and the tabs beside it.
 struct ContentView: View {
     @Binding var folder: URL?
     @State private var model = WindowModel()
@@ -36,16 +36,8 @@ struct ContentView: View {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 400)
         } detail: {
-            VSplitView {
-                EditorArea(model: model)
-                    .frame(minHeight: 150)
-                    .layoutPriority(1)
-                if model.isTerminalVisible {
-                    TerminalPanel()
-                        .frame(minHeight: 100, idealHeight: 220)
-                }
-            }
-            .frame(minWidth: 400)
+            EditorArea(model: model)
+                .frame(minWidth: 400, minHeight: 250)
         }
         .navigationTitle(model.title)
         .toolbar { WindowToolbar(model: model) }
@@ -78,11 +70,15 @@ private struct WindowToolbar: ToolbarContent {
                     .help("Nothing from this folder can run until you trust it")
             }
         }
-        ToolbarItem(placement: .primaryAction) {
-            Toggle(isOn: $model.isTerminalVisible) {
-                Label("Terminal", systemImage: "rectangle.bottomthird.inset.filled")
+        if model.canRun {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Run Script", systemImage: "play") { model.runSelected() }
+                    .help("Run This Script in a Terminal (⌘R)")
             }
-            .help("Show or Hide Terminal (⌃`)")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("New Terminal", systemImage: "terminal") { model.newTerminal() }
+                .help("New Terminal (⌘T)")
         }
     }
 }
@@ -94,20 +90,27 @@ private struct WindowDialogs: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert("Do you trust the files in “\(model.title)”?", isPresented: $model.isAskingForTrust) {
-                Button("Trust") { model.trustFolder() }
-                Button("Don’t Trust", role: .cancel) {}
+                Button("Trust") { model.answerTrust(true) }
+                Button("Don’t Trust", role: .cancel) { model.answerTrust(false) }
             } message: {
-                Text("A project can run its own programs through Git, scripts and language tools. If you don’t trust it, you can still browse and edit.")
+                Text("A project can run its own programs through the terminal, Git, scripts and language tools. If you don’t trust it, you can still browse and edit.")
             }
-            .alert("Save changes to “\(model.closing?.name ?? "")”?", isPresented: isPresented($model.closing),
-                   presenting: model.closing) { document in
-                Button("Save") {
-                    if model.save(document) { model.close(document) }
+            .alert(closingTitle, isPresented: isPresented($model.closing), presenting: model.closing) { tab in
+                switch tab {
+                case .file(let document):
+                    Button("Save") {
+                        if model.save(document) { model.close(tab) }
+                    }
+                    Button("Don’t Save", role: .destructive) { model.close(tab) }
+                case .terminal:
+                    Button("Close", role: .destructive) { model.close(tab) }
                 }
-                Button("Don’t Save", role: .destructive) { model.close(document) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("Your changes will be lost if you don’t save them.")
+            } message: { tab in
+                switch tab {
+                case .file: Text("Your changes will be lost if you don’t save them.")
+                case .terminal: Text("Closing this terminal stops what it’s running.")
+                }
             }
             .modifier(ConflictAlert(model: model))
             .alert("Something Went Wrong", isPresented: isPresented($model.errorMessage),
@@ -116,12 +119,24 @@ private struct WindowDialogs: ViewModifier {
             } message: { message in
                 Text(verbatim: message)
             }
-            .dismissalConfirmationDialog("Close without saving?", shouldPresent: model.hasUnsavedChanges) {
-                Button("Close Without Saving", role: .destructive) {}
+            .dismissalConfirmationDialog(
+                model.hasUnsavedChanges ? "Close without saving?" : "Close and stop running commands?",
+                shouldPresent: model.hasUnsavedChanges || model.hasRunningCommands
+            ) {
+                Button(model.hasUnsavedChanges ? "Close Without Saving" : "Close", role: .destructive) {}
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Some files in this window have unsaved changes.")
+                if model.hasUnsavedChanges {
+                    Text("Some files in this window have unsaved changes.")
+                } else {
+                    Text("Some terminals in this window are still running something.")
+                }
             }
+    }
+
+    private var closingTitle: Text {
+        let name = model.closing?.name ?? ""
+        return model.closing?.terminal == nil ? Text("Save changes to “\(name)”?") : Text("Stop “\(name)” and close?")
     }
 
     private func isPresented<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
@@ -133,7 +148,7 @@ private struct ConflictAlert: ViewModifier {
     let model: WindowModel
 
     func body(content: Content) -> some View {
-        let document = model.selected
+        let document = model.selectedDocument
         content.alert(
             "“\(document?.name ?? "")” changed on disk",
             isPresented: Binding { document?.hasConflict ?? false } set: { document?.hasConflict = $0 },

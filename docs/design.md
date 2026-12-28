@@ -8,7 +8,7 @@ using system components as they are and leaving things out.
 1. **The code is the interface.** Everything else is quieter than the text.
 2. **System components first.** Standard sidebars, toolbars, menus and settings
    get Liquid Glass, accessibility and future updates for free.
-3. **Show things when they matter.** No row of permanent icons. The panel, the
+3. **Show things when they matter.** No row of permanent icons. The
    inspector and the preview appear when asked for.
 4. **Everything is in the menu bar.** Every command has a menu item, so it can
    be found, searched in Help and given a shortcut.
@@ -17,17 +17,16 @@ using system components as they are and leaving things out.
 
 ```text
 ┌───────────────┬───────────────────────────────────────┬────────────┐
-│ ● ● ●   ▤     │  my-app  ⎇ main        ▶ dev    ⌕   ◨ │            │
+│ ● ● ●   ▤     │  my-app  ⎇ main        ▶    ⌕  >_   ◨ │            │
 ├───────────────┼───────────────────────────────────────┤            │
-│ ▤  ⌕  ⎇  ⚠    │  App.tsx •   index.html   styles.css  │  Preview   │
+│ ▤  ⌕  ⎇  ⚠    │  App.tsx •   index.html   >_ npm dev • │  Preview   │
 │               ├───────────────────────────────────────┤  or        │
 │ ▾ src         │  1  import { useState } from "react"  │  inspector │
 │    App.tsx  M │  2                                    │            │
 │    main.tsx   │  3  export default function App() {   │            │
 │ ▸ public      │                                       │            │
-│   index.html  ├───────────────────────────────────────┤            │
-│   package.json│  zsh   npm run dev ●            +     │            │
-│               │  ~/my-app ❯                           │            │
+│   index.html  │                                       │            │
+│   package.json│                                       │            │
 └───────────────┴───────────────────────────────────────┴────────────┘
 ```
 
@@ -38,7 +37,6 @@ using system components as they are and leaving things out.
 | Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
 | Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
 | Editor | `NSTextView` | See [Architecture](architecture.md#editor) |
-| Bottom panel | Custom split | Shell tabs; hidden until used |
 | Trailing side | `.inspector` | Live preview, file history |
 | Settings | `Settings` scene | Standard form, opened with ⌘, |
 
@@ -47,6 +45,11 @@ language are at the end of the tab bar.
 
 One click in the explorer previews a file in a temporary tab, shown in italics.
 Editing or double-clicking keeps it.
+
+**A terminal is a tab like any other.** It's dragged, selected and closed the
+same way. Where a file shows a dot for unsaved changes, a terminal shows one
+while something is running, and closing either asks first. The title is the
+folder, or the running command.
 
 ## Liquid Glass
 
@@ -86,12 +89,12 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Open Quickly | ⇧⌘O, also ⌘P |
 | Command palette | ⇧⌘P |
 | New file | ⌘N |
-| New shell tab | ⌘T |
+| New terminal tab | ⌘T |
 | Close tab / window | ⌘W / ⇧⌘W |
 | Previous / next tab | ⇧⌘[ / ⇧⌘] |
 | Go to tab 1–9 | ⌘1–9 |
 | Show or hide sidebar | ⌃⌘S |
-| Show or hide terminal | ⌃` |
+| Go to the terminal, or back to the file | ⌃` |
 | Show or hide preview | ⌥⌘P |
 | Find / find in folder | ⌘F / ⇧⌘F |
 | Toggle comment | ⌘/ |
@@ -109,7 +112,7 @@ here ⇧⌘W is used, the Mac standard for windows with tabs.
 Built in from the start rather than added later:
 
 - VoiceOver labels on every control, including tab state ("App.tsx, edited")
-- Full keyboard control of the tree, tabs and panels
+- Full keyboard control of the tree and tabs
 - Status never shown by color alone: Git states have letters, errors have symbols
 - Respect Reduce Motion, Reduce Transparency and Increase Contrast
 - Adjustable code size, separate from interface text

@@ -31,10 +31,10 @@ Left for later:
 
 ## 2. Terminal
 
-- [ ] [Terminal sessions](terminal.md) on SwiftTerm, with zsh integration
-- [ ] Shell tabs, starting in the workspace folder
-- [ ] `edit FILE` opens a tab
-- [ ] Run for shell scripts
+- [x] [Terminal sessions](terminal.md) on SwiftTerm, with zsh integration
+- [x] Shell tabs, starting in the workspace folder
+- [x] `edit FILE` opens a tab
+- [x] Run for shell scripts
 
 **Done when** you no longer need a separate terminal window.
 
@@ -88,4 +88,6 @@ This is version 1.0.
 - **term-swift stays separate.** It is a reference for the terminal, not a
   dependency. SSH and Touch ID locking stay there.
 - **No Mac App Store.** The app is for personal use.
+- **A terminal is just another tab.** It sits beside files in the same tab bar,
+  not in a panel of its own.
 - **Standard Apple look**, as described in [Design](design.md).

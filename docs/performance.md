@@ -81,6 +81,8 @@ in milestone 0.
 | 2026-12-28 | Milestone 0, empty window | VS Code: folder with one small Python file | 67 MB | 67 MB | 724 MB |
 | 2026-12-28 | Milestone 1, one small file | Small sample folder | 77 MB | 77 MB | |
 | 2026-12-28 | Milestone 1, 23 files | Small sample folder | 241 MB | 241 MB | |
+| 2026-12-28 | Milestone 2, one terminal | Small sample folder | 88 MB | | |
+| 2026-12-28 | Milestone 2, four terminals and three files | Small sample folder | 137 to 158 MB | | |
 
 The first row is a starting point, not a comparison: Code Window couldn't open
 anything then. VS Code 1.151.1 was measured across its nine processes, with no

@@ -45,21 +45,12 @@ final class Document: Identifiable {
 
     var name: String { url.lastPathComponent }
 
-    init(url: URL) {
+    /// Whether a missing file is fine, because saving will create it.
+    @ObservationIgnored private let mayBeNew: Bool
+
+    init(url: URL, mayBeNew: Bool = false) {
         self.url = url
-    }
-
-    /// The editor should take the keyboard when it appears.
-    @ObservationIgnored private(set) var wantsFocus = false
-
-    /// Puts the keyboard in the editor, now or once it's on screen.
-    func focusEditor() {
-        if let textView = editor?.textView, let window = textView.window {
-            wantsFocus = false
-            window.makeFirstResponder(textView)
-        } else {
-            wantsFocus = true
-        }
+        self.mayBeNew = mayBeNew
     }
 
     // MARK: Reading
@@ -85,7 +76,7 @@ final class Document: Identifiable {
 
     /// Reads the file for the first time and creates its editor.
     func load() async {
-        switch await Self.read(url) {
+        switch await Self.read(url, mayBeNew: mayBeNew) {
         case .unsupported(let reason):
             state = .unsupported(reason)
         case .text(let text, let language, let highlights, let rules, let fingerprint):
@@ -100,8 +91,12 @@ final class Document: Identifiable {
     }
 
     @concurrent
-    private nonisolated static func read(_ url: URL) async -> Contents {
+    private nonisolated static func read(_ url: URL, mayBeNew: Bool = false) async -> Contents {
         let fingerprint = Fingerprint(url)
+        if mayBeNew, !FileManager.default.fileExists(atPath: url.plainPath) {
+            let language = SourceLanguage(fileName: url.lastPathComponent)
+            return .text("", language: language, highlights: true, rules: EditingRules(language: language, text: ""), nil)
+        }
         if let size = fingerprint?.size, size > maxBytes {
             return .unsupported(String(localized: "This file is too large to open here."))
         }

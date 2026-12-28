@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 import Syntax
 
 /// The line numbers beside the scrolling text.
@@ -134,37 +133,6 @@ final class GutterView: NSView {
                 draw(line: line + 1, in: last.typographicBounds.offsetBy(dx: 0, dy: frame.minY))
             }
             return true
-        }
-    }
-}
-
-/// Shows a document's editor in SwiftUI. The document owns the editor, so
-/// this wraps it in a fresh container each time it appears.
-struct CodeEditorHost: NSViewRepresentable {
-    let document: Document
-    let editor: CodeEditor
-
-    func makeNSView(context: Context) -> NSView {
-        let container = Container()
-        container.document = document
-        let view = editor.view
-        view.removeFromSuperview()
-        view.frame = container.bounds
-        view.autoresizingMask = [.width, .height]
-        container.addSubview(view)
-        return container
-    }
-
-    func updateNSView(_ container: NSView, context: Context) {}
-
-    private final class Container: NSView {
-        weak var document: Document?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard window != nil, document?.wantsFocus == true else { return }
-            // After SwiftUI has finished placing the new view.
-            Task { [weak document] in document?.focusEditor() }
         }
     }
 }

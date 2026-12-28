@@ -14,6 +14,7 @@ import SwiftUI
             FileCommands()
             EditorCommands()
             ViewCommands()
+            RunCommands()
             TabCommands()
         }
     }
@@ -22,8 +23,8 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Quitting would lose unsaved edits, so ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let count = WindowModel.all.flatMap(\.tabs).count(where: \.isDirty)
-        guard count > 0 else { return .terminateNow }
+        let count = WindowModel.all.flatMap(\.documents).count(where: \.isDirty)
+        guard count > 0 else { return confirmStoppingCommands() }
 
         let alert = NSAlert()
         alert.messageText = String(localized: "Save changes before quitting?")
@@ -33,11 +34,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: String(localized: "Don’t Save")).hasDestructiveAction = true
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            return WindowModel.all.allSatisfy { $0.saveAll() } ? .terminateNow : .terminateCancel
+            return WindowModel.all.allSatisfy { $0.saveAll() } ? confirmStoppingCommands() : .terminateCancel
         case .alertThirdButtonReturn:
-            return .terminateNow
+            return confirmStoppingCommands()
         default:
             return .terminateCancel
         }
+    }
+
+    private func confirmStoppingCommands() -> NSApplication.TerminateReply {
+        guard WindowModel.all.flatMap(\.tabs).contains(where: { $0.terminal?.isBusy == true }) else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Quit and stop running commands?")
+        alert.informativeText = String(localized: "Some terminals are still running something.")
+        alert.addButton(withTitle: String(localized: "Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    /// Ends every shell, so nothing keeps running unseen.
+    func applicationWillTerminate(_ notification: Notification) {
+        TerminalSession.terminateAll(WindowModel.all.flatMap(\.tabs).compactMap(\.terminal))
     }
 }
