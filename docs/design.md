@@ -95,6 +95,7 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Go to tab 1–9 | ⌘1–9 |
 | Show or hide sidebar | ⌃⌘S |
 | Go to the terminal, or back to the file | ⌃` |
+| Git | ⌃⌘G |
 | Show or hide preview | ⌥⌘P |
 | Find / find in folder | ⌘F / ⇧⌘F |
 | Toggle comment | ⌘/ |

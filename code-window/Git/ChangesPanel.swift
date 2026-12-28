@@ -1,72 +1,89 @@
+import GitClient
 import SwiftUI
 
 /// Uncommitted work: choose what goes in, say what it is, commit.
 struct ChangesPanel: View {
-    let files: [FileChange]
-    let branch: String
-    @State private var excluded: Set<FileChange.ID>
+    @Bindable var model: GitModel
+    let openFile: (URL) -> Void
     @State private var opened: FileChange.ID?
-    @State private var summary: String
-    @State private var details = ""
-
-    init(files: [FileChange], branch: String, excluded: Set<String> = [], opened: String? = nil, summary: String = "") {
-        self.files = files
-        self.branch = branch
-        _excluded = State(initialValue: excluded)
-        _opened = State(initialValue: opened)
-        _summary = State(initialValue: summary)
-    }
-
-    private var includedCount: Int { files.count - excluded.count }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    PanelHeading(title: "Your changes", subtitle: "Tick what belongs in this commit.")
-                    ForEach(files) { file in
-                        FileRow(file: file, isIncluded: isIncluded(file), isOpen: opened == file.id) {
-                            withAnimation(.snappy(duration: 0.2)) { opened = opened == file.id ? nil : file.id }
+            if model.state.changes.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing to Commit", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Changes you make to files show up here.")
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .top) {
+                            PanelHeading(title: "Your changes", subtitle: "Tick what belongs in this commit.")
+                            Spacer()
+                            let isAll = model.includedFiles.count == model.state.changes.count
+                            Button(isAll ? "None" : "All") { model.setAllIncluded(!isAll) }
+                                .buttonStyle(.link)
                         }
-                        if opened == file.id {
-                            DiffView(chunks: file.chunks)
-                                .padding(.bottom, 8)
+                        ForEach(model.state.changes) { file in
+                            FileRow(file: file, isIncluded: model.isIncluded(file), isOpen: opened == file.id) {
+                                withAnimation(.snappy(duration: 0.2)) { opened = opened == file.id ? nil : file.id }
+                            }
+                            .contextMenu {
+                                Button("Open File") { openFile(model.url(of: file)) }
+                                    .disabled(file.kind == .deleted)
+                                Button("Discard Changes", role: .destructive) { model.discard([file]) }
+                            }
+                            if opened == file.id {
+                                DiffSection(file: file, commit: nil, model: model)
+                                    .padding(.bottom, 8)
+                            }
                         }
                     }
+                    .padding(12)
                 }
-                .padding(12)
+                Divider()
+                CommitComposer(model: model)
             }
-            Divider()
-            composer
         }
     }
+}
 
-    private func isIncluded(_ file: FileChange) -> Binding<Bool> {
-        Binding { !excluded.contains(file.id) } set: { isOn in
-            if isOn { excluded.remove(file.id) } else { excluded.insert(file.id) }
-        }
-    }
+private struct CommitComposer: View {
+    @Bindable var model: GitModel
 
-    private var composer: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("What did you do?", text: $summary)
+            TextField("What did you do?", text: $model.summary)
                 .textFieldStyle(.plain)
                 .font(.body.weight(.medium))
-            TextField("Why, if it isn’t obvious (optional)", text: $details, axis: .vertical)
+            TextField("Why, if it isn’t obvious (optional)", text: $model.details, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.callout)
                 .lineLimit(2...5)
-            Button {} label: {
-                Text("Commit \(includedCount) Files to \(branch)")
+            Button { model.commit() } label: {
+                Text("Commit ^[\(model.includedFiles.count) File](inflect: true) to \(model.state.branch ?? "")")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(summary.isEmpty || includedCount == 0)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(!model.canCommit || model.state.branch == nil)
         }
         .padding(12)
         .background(.fill.quinary, in: .rect(cornerRadius: 14))
         .padding(12)
+        .confirmationDialog(
+            "Commit \(model.riskyFiles.map(\.name).formatted(.list(type: .and)))?",
+            isPresented: Binding { !model.riskyFiles.isEmpty } set: { if !$0 { model.riskyFiles = [] } }
+        ) {
+            Button("Leave Out") { model.leaveOutRisky() }
+            Button("Commit Anyway", role: .destructive) { model.commit(evenIfRisky: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Files like this often hold passwords, or are too big for a server. Once pushed, they’re hard to remove.")
+        }
     }
 }
 
@@ -103,6 +120,7 @@ struct FileRow: View {
                     FileIcon(name: file.name)
                     Text(verbatim: file.name)
                         .strikethrough(file.kind == .deleted)
+                        .layoutPriority(1)
                     Text(verbatim: file.folder)
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -112,8 +130,10 @@ struct FileRow: View {
                         Text(file.kind == .new ? "New" : "Deleted")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(file.kind == .new ? GitStyle.added : GitStyle.removed)
+                            .fixedSize()
                     }
                     ChangeCount(added: file.added, removed: file.removed)
+                        .fixedSize()
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(.tertiary)
@@ -131,42 +151,92 @@ struct FileRow: View {
     }
 }
 
-/// What changed inside a file.
-struct DiffView: View {
-    let chunks: [DiffChunk]
+/// Reads what changed in a file, and again whenever the file changes.
+struct DiffSection: View {
+    let file: FileChange
+    /// Nil for uncommitted changes.
+    let commit: CommitItem?
+    let model: GitModel
+    @State private var diff: FileDiff?
+
+    private struct Key: Equatable {
+        let file: FileChange
+        let commit: String?
+        let revision: Int
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(chunks) { chunk in
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(chunk.lines) { DiffLineView(line: $0) }
+            if let diff {
+                if diff.chunks.isEmpty {
+                    Text(diff.isBinary ? "Not a text file" : "Empty file")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
-                .background(Color(nsColor: .textBackgroundColor))
-                .clipShape(.rect(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+                ForEach(diff.chunks) { chunk in
+                    // With a single chunk, the file's own checkbox is enough.
+                    ChunkView(chunk: chunk, isIncluded: commit == nil && diff.chunks.count > 1 ? model.isIncluded(chunk, of: file) : nil)
+                }
             }
         }
-        .padding(.leading, 26)
+        .padding(.leading, commit == nil ? 26 : 4)
+        .task(id: Key(file: file, commit: commit?.id, revision: commit == nil ? model.revision : 0)) {
+            if let new = await model.diff(of: file, in: commit), new != diff { diff = new }
+        }
+    }
+}
+
+/// One stretch of changed lines.
+struct ChunkView: View {
+    let chunk: FileDiff.Chunk
+    var isIncluded: Binding<Bool>?
+    @State private var showsAll = false
+    private static let limit = 200
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(showsAll ? chunk.lines : Array(chunk.lines.prefix(Self.limit))) { DiffLineView(line: $0) }
+            if !showsAll, chunk.lines.count > Self.limit {
+                Button("Show ^[\(chunk.lines.count - Self.limit) More Line](inflect: true)") { showsAll = true }
+                    .buttonStyle(.link)
+                    .padding(8)
+            }
+        }
+        .padding(.vertical, 4)
+        .background(Color(nsColor: .textBackgroundColor))
+        .clipShape(.rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+        .opacity(isIncluded?.wrappedValue == false ? 0.45 : 1)
+        .overlay(alignment: .topTrailing) {
+            if let isIncluded {
+                Toggle("Include this part", isOn: isIncluded)
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help("Include this part in the commit")
+                    .padding(6)
+            }
+        }
     }
 }
 
 private struct DiffLineView: View {
-    let line: DiffChunk.Line
+    let line: FileDiff.Line
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: String(line.number))
                 .foregroundStyle(.tertiary)
-                .frame(width: 26, alignment: .trailing)
+                .frame(minWidth: 26, alignment: .trailing)
             // The sign says it too, not only the color.
             Text(verbatim: line.kind == .added ? "+" : line.kind == .removed ? "−" : " ")
                 .foregroundStyle(color)
-            Text(verbatim: line.text)
+            Text(verbatim: line.text.replacingOccurrences(of: "\t", with: "    "))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Text(verbatim: line.text))
         }
         .font(.system(size: 11, design: .monospaced))
+        .padding(.horizontal, 4)
         .padding(.vertical, 1.5)
         .background(color.opacity(line.kind == .same ? 0 : 0.13))
     }

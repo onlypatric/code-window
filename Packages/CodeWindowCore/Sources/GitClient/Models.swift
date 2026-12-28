@@ -118,6 +118,11 @@ public struct Remote: Equatable, Sendable {
     public var name: String
     public var address: String
 
+    public init(name: String, address: String) {
+        self.name = name
+        self.address = address
+    }
+
     /// What people call the server: GitHub, or the name in its address.
     public var displayName: String {
         var host = address

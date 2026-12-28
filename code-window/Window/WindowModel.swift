@@ -6,7 +6,7 @@ import Workspace
 
 /// The lists the sidebar can show.
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case files, search, sourceControl, problems
+    case files, search, problems
 
     var id: Self { self }
 
@@ -14,7 +14,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "Files"
         case .search: "Search"
-        case .sourceControl: "Source Control"
         case .problems: "Problems"
         }
     }
@@ -23,7 +22,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "folder"
         case .search: "magnifyingglass"
-        case .sourceControl: "arrow.triangle.branch"
         case .problems: "exclamationmark.triangle"
         }
     }
@@ -33,7 +31,6 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "No Folder Open"
         case .search: "Nothing to Search"
-        case .sourceControl: "No Repository"
         case .problems: "No Problems"
         }
     }
@@ -43,8 +40,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "1"
         case .search: "2"
-        case .sourceControl: "3"
-        case .problems: "4"
+        case .problems: "3"
         }
     }
 }
@@ -89,6 +85,7 @@ final class WindowModel {
         self.folder = folder
         self.root = root
         isTrusted = TrustedFolders.contains(folder)
+        if isTrusted { startGit() }
         isAskingForTrust = !isTrusted
 
         // Listen first, so no change is missed while reading.
@@ -96,6 +93,7 @@ final class WindowModel {
         root.isExpanded = true
         for await change in changes {
             await root.refresh(after: change)
+            git?.refresh()
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
             }
@@ -106,6 +104,8 @@ final class WindowModel {
     /// discarded edits aren't asked about when quitting.
     func windowDidClose() {
         for session in tabs.compactMap(\.terminal) { session.terminate() }
+        git?.stop()
+        git = nil
         tabs = []
         selectedID = nil
         previewID = nil
@@ -122,6 +122,7 @@ final class WindowModel {
         guard isTrusted, let folder else { return }
         TrustedFolders.add(folder)
         self.isTrusted = true
+        startGit()
         action?()
     }
 
@@ -132,6 +133,30 @@ final class WindowModel {
         } else {
             waitingForTrust = action
             isAskingForTrust = true
+        }
+    }
+
+    // MARK: Git
+
+    /// Follows the folder's repository, once the folder is trusted.
+    private(set) var git: GitModel?
+
+    private func startGit() {
+        guard git == nil, let folder else { return }
+        let model = GitModel(folder: folder)
+        model.runInTerminal = { [weak self] in self?.newTerminal(running: $0) }
+        model.saveOpenFiles = { [weak self] in self?.saveAll() ?? true }
+        git = model
+        model.start()
+    }
+
+    /// Opens the Git tab, or goes to it. There's one per window.
+    func openGit() {
+        guard folder != nil else { return }
+        whenTrusted { [self] in
+            guard let git else { return }
+            if tab(for: git.id) == nil { insertAfterSelected(.git(git)) }
+            select(.git(git))
         }
     }
 
@@ -227,6 +252,7 @@ final class WindowModel {
         switch tab {
         case .file: lastFileID = tab.id
         case .terminal: lastTerminalID = tab.id
+        case .git: break
         }
         let url = tab.document?.url
         if explorerSelection != url { explorerSelection = url }
@@ -267,6 +293,7 @@ final class WindowModel {
         let needsAnswer = switch tab {
         case .file(let document): document.isDirty
         case .terminal(let session): session.isBusy
+        case .git: false
         }
         if needsAnswer {
             select(tab)

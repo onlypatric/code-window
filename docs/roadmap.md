@@ -43,15 +43,16 @@ Left for later:
 See the [design](git.md).
 
 - [x] Graph layout, and screens with made-up data
-- [ ] Agree on how it looks
-- [ ] Read a real repository: graph, changes, diffs, the sentence at the top
-- [ ] Undo snapshots, before anything that changes a repository
-- [ ] Commit, switch and create branches
-- [ ] Push, and get changes
-- [ ] Merge by dragging, with a preview
-- [ ] Conflicts
-- [ ] The rest of the [problem fixes](git.md#fixing-problems)
-- [ ] Letters for changed files in the explorer
+- [x] Agree on how it looks
+- [x] Read a real repository: graph, changes, diffs, the sentence at the top
+- [x] Undo snapshots, before anything that changes a repository
+- [x] Commit, switch and create branches
+- [x] Push, and get changes
+- [x] Merge by dragging, with a preview
+- [x] Conflicts
+- [x] The rest of the [problem fixes](git.md#fixing-problems)
+- [x] Letters for changed files in the explorer
+- [ ] A list of recently lost commits
 - [ ] Search in folder
 
 **Done when** this project's own commits are made with it.

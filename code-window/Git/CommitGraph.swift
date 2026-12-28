@@ -1,44 +1,47 @@
 import GitClient
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The history as a picture: every commit is a dot, every branch a line. Work
 /// that isn't committed yet is the dashed dot at the top.
 struct CommitGraph: View {
-    let commits: [CommitItem]
-    let headID: String
-    /// How many files have changes that aren't committed.
-    let changeCount: Int
-    /// The selected commit, or nil for the uncommitted changes.
-    @Binding var selection: String?
-    var onMerge: (_ source: String, _ target: String) -> Void = { _, _ in }
+    @Bindable var model: GitModel
 
     static let changesID = "changes"
 
     var body: some View {
+        let commits = model.state.commits, headID = model.state.head, changeCount = model.state.changes.count
         let layout = GraphLayout(
-            commits: (changeCount > 0 ? [(id: Self.changesID, parents: [headID])] : [])
+            commits: (changeCount > 0 ? [(id: Self.changesID, parents: headID.map { [$0] } ?? [])] : [])
                 + commits.map { (id: $0.id, parents: $0.parents) },
             head: changeCount > 0 ? Self.changesID : headID)
         let offset = changeCount > 0 ? 1 : 0
+        let palette = Self.palette(layout, commits: commits, offset: offset)
         let graphWidth = CGFloat(layout.width) * GitStyle.laneWidth + 14
 
         ScrollView {
             LazyVStack(spacing: 0) {
                 if changeCount > 0 {
-                    GraphRow(row: layout.rows[0], graphWidth: graphWidth, dot: .changes, isSelected: selection == nil) {
+                    GraphRow(row: layout.rows[0], palette: palette, graphWidth: graphWidth, dot: .changes, isSelected: model.selection == nil) {
                         ChangesSummary(count: changeCount)
                     }
-                    .onTapGesture { selection = nil }
+                    .onTapGesture { model.selection = nil }
                 }
                 ForEach(Array(commits.enumerated()), id: \.element.id) { index, commit in
                     GraphRow(
-                        row: layout.rows[index + offset], graphWidth: graphWidth,
+                        row: layout.rows[index + offset], palette: palette, graphWidth: graphWidth,
                         dot: commit.id == headID ? .current : commit.isMerge ? .merge : .commit,
-                        isSelected: selection == commit.id
+                        isSelected: model.selection == commit.id
                     ) {
-                        CommitSummary(commit: commit, color: GitStyle.color(layout.rows[index + offset].color), onMerge: onMerge)
+                        CommitSummary(commit: commit, color: GitStyle.color(palette[layout.rows[index + offset].color]), model: model)
                     }
-                    .onTapGesture { selection = commit.id }
+                    .onTapGesture { model.selection = commit.id }
+                    .contextMenu { CommitActions(commit: commit, model: model) }
+                }
+                if model.state.hasMore {
+                    Button("Show Older Commits") { model.showOlder() }
+                        .buttonStyle(.link)
+                        .padding(12)
                 }
             }
             .padding(.vertical, 6)
@@ -47,11 +50,32 @@ struct CommitGraph: View {
     }
 }
 
+extension CommitGraph {
+    /// Chooses a color for every line. A branch's name decides, so it keeps
+    /// its color whatever happens around it.
+    static func palette(_ layout: GraphLayout, commits: [CommitItem], offset: Int) -> [Int] {
+        var palette = [0]
+        for (index, row) in layout.rows.enumerated() {
+            for color in ([row.color] + row.lines.map(\.color)).sorted() where color >= palette.count {
+                // The line may start above its newest commit, at a merge.
+                let tip = layout.rows[index...].firstIndex { $0.color == color }
+                let name = tip.flatMap { $0 >= offset ? commits[$0 - offset].labels.first?.name : nil }
+                var choice = name.map { 1 + $0.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 1009 } % GitStyle.otherCount } ?? color
+                if choice == palette.last { choice += 1 }
+                while palette.count < color { palette.append(palette.count) }
+                palette.append(choice)
+            }
+        }
+        return palette
+    }
+}
+
 /// One commit: its piece of the drawing, and what it says beside it.
 private struct GraphRow<Content: View>: View {
     enum Dot { case changes, current, commit, merge }
 
     let row: GraphLayout.Row
+    let palette: [Int]
     let graphWidth: CGFloat
     let dot: Dot
     let isSelected: Bool
@@ -60,9 +84,9 @@ private struct GraphRow<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            GraphPiece(row: row, isDashed: dot == .changes)
+            GraphPiece(row: row, palette: palette, isDashed: dot == .changes)
                 .overlay(alignment: .topLeading) {
-                    DotView(dot: dot, color: GitStyle.color(row.color))
+                    DotView(dot: dot, color: GitStyle.color(palette[row.color]))
                         .position(x: GraphPiece.x(row.lane), y: GitStyle.rowHeight / 2)
                 }
                 .frame(width: graphWidth)
@@ -89,6 +113,7 @@ private struct GraphRow<Content: View>: View {
 /// The lines that pass through one row.
 private struct GraphPiece: View {
     let row: GraphLayout.Row
+    let palette: [Int]
     /// The line down from uncommitted work is dashed, because it isn't history yet.
     let isDashed: Bool
 
@@ -118,7 +143,7 @@ private struct GraphPiece: View {
                 }
                 let isOwnDash = isDashed && line.lane == row.lane
                 context.stroke(
-                    path, with: .color(GitStyle.color(line.color).opacity(isOwnDash ? 0.6 : 1)),
+                    path, with: .color(GitStyle.color(palette[line.color]).opacity(isOwnDash ? 0.6 : 1)),
                     style: StrokeStyle(lineWidth: 2.5, lineCap: isOwnDash ? .butt : .round, dash: isOwnDash ? [4, 3] : []))
             }
         }
@@ -178,7 +203,7 @@ private struct ChangesSummary: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Your changes")
                 .fontWeight(.semibold)
-            Text("\(count) files, not committed yet")
+            Text("^[\(count) file](inflect: true), not committed yet")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -189,13 +214,13 @@ private struct ChangesSummary: View {
 private struct CommitSummary: View {
     let commit: CommitItem
     let color: Color
-    let onMerge: (String, String) -> Void
+    let model: GitModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 ForEach(commit.labels) { label in
-                    BranchPill(label: label, color: color, onMerge: onMerge)
+                    BranchPill(label: label, color: color, model: model)
                 }
                 Text(verbatim: commit.title)
                     .foregroundStyle(commit.isMerge ? .secondary : .primary)
@@ -221,7 +246,7 @@ private struct CommitSummary: View {
 struct BranchPill: View {
     let label: BranchLabel
     let color: Color
-    var onMerge: (_ source: String, _ target: String) -> Void = { _, _ in }
+    let model: GitModel
     @State private var isTargeted = false
 
     var body: some View {
@@ -233,7 +258,7 @@ struct BranchPill: View {
             if label.place == .both {
                 Image(systemName: "checkmark.icloud")
                     .imageScale(.small)
-                    .help("Also on GitHub")
+                    .help("Also on \(model.serverName)")
             }
         }
         .font(.caption)
@@ -244,11 +269,69 @@ struct BranchPill: View {
         .overlay { Capsule().strokeBorder(color, lineWidth: isTargeted ? 2 : 0) }
         .scaleEffect(isTargeted ? 1.08 : 1)
         .animation(.snappy(duration: 0.15), value: isTargeted)
-        .draggable(label.name)
-        .dropDestination(for: String.self) { names, _ in
-            guard let source = names.first, source != label.name, label.place != .online else { return false }
-            onMerge(source, label.name)
+        .onTapGesture(count: 2) { if let branch = model.branch(label) { model.switchTo(branch) } }
+        .contextMenu {
+            if let branch = model.branch(label) { BranchActions(branch: branch, model: model) }
+        }
+        .draggable(BranchDrag(id: model.branch(label)?.id ?? ""))
+        .dropDestination(for: BranchDrag.self) { items, _ in
+            guard let source = model.state.branches.first(where: { $0.id == items.first?.id }),
+                  let target = model.branch(label), !target.isRemote, source.id != target.id else { return false }
+            model.askToMerge(source, into: target)
             return true
         } isTargeted: { isTargeted = $0 && label.place != .online }
+    }
+}
+
+/// A branch on its way to another one. Its own type, so dropping any piece of
+/// text does nothing.
+struct BranchDrag: Codable, Transferable {
+    let id: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "app.codewindow.branch"))
+    }
+}
+
+private struct BranchActions: View {
+    let branch: Branch
+    let model: GitModel
+
+    var body: some View {
+        let isCurrent = !branch.isRemote && branch.name == model.state.branch
+        Button("Switch to \(branch.name)") { model.switchTo(branch) }
+            .disabled(isCurrent)
+        if let current = model.currentBranch, !isCurrent {
+            Button("Merge Into \(current.name)…") { model.askToMerge(branch, into: current) }
+        }
+        if !branch.isRemote {
+            Divider()
+            Button("Delete", role: .destructive) { model.delete(branch) }
+                .disabled(isCurrent)
+        }
+    }
+}
+
+/// What can be done with a commit, in its menu and beside its details.
+struct CommitActions: View {
+    let commit: CommitItem
+    let model: GitModel
+
+    var body: some View {
+        Group {
+            Button("Go Back to This Version") { model.goBack(to: commit) }
+                .disabled(commit.id == model.state.head || model.state.branch == nil)
+            Button("Take Back This Commit") { model.takeBack(commit) }
+            Button("Branch from Here…") { model.branchRequest = .init(commit: commit) }
+            if model.canMove(commit) {
+                Button("Move to a New Branch…") { model.branchRequest = .init(commit: commit, movesCommits: true) }
+            }
+        }
+        .disabled(model.activity != nil || model.state.operation != nil)
+        Divider()
+        Button("Copy ID") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(commit.id, forType: .string)
+        }
     }
 }

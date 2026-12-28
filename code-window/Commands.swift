@@ -132,6 +132,10 @@ struct ViewCommands: Commands {
             .keyboardShortcut("`", modifiers: .control)
             .disabled(model == nil)
 
+            Button("Git") { model?.openGit() }
+                .keyboardShortcut("g", modifiers: [.control, .command])
+                .disabled(model?.folder == nil)
+
             Divider()
 
             ForEach(SidebarSection.allCases) { section in

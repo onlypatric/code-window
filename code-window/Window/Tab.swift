@@ -1,17 +1,20 @@
 import AppKit
+import GitClient
 import Observation
 import SwiftUI
 
-/// One tab: a file or a terminal. Both are selected, moved and closed the
-/// same way; only what they show differs.
+/// One tab: a file, a terminal, or Git. All are selected, moved and closed
+/// the same way; only what they show differs.
 enum Tab: Identifiable {
     case file(Document)
     case terminal(TerminalSession)
+    case git(GitModel)
 
     var id: UUID {
         switch self {
         case .file(let document): document.id
         case .terminal(let session): session.id
+        case .git(let model): model.id
         }
     }
 
@@ -22,6 +25,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.name
         case .terminal(let session): session.name
+        case .git: String(localized: "Git")
         }
     }
 
@@ -30,6 +34,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.url.path(percentEncoded: false)
         case .terminal(let session): session.displayPath
+        case .git(let model): model.state.branch ?? ""
         }
     }
 
@@ -38,6 +43,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.editor?.textView
         case .terminal(let session): session.view
+        case .git: nil
         }
     }
 
@@ -47,7 +53,7 @@ enum Tab: Identifiable {
         return window.makeFirstResponder(view)
     }
 
-    /// One action of the find bar, which both kinds have.
+    /// One action of the find bar, which files and terminals have.
     func find(_ action: NSTextFinder.Action) {
         // AppKit reads which action to do from the sender's tag.
         let sender = NSMenuItem()
@@ -55,6 +61,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.editor?.textView.performTextFinderAction(sender)
         case .terminal(let session): session.view.performTextFinderAction(sender)
+        case .git: break
         }
     }
 }

@@ -11,6 +11,7 @@ enum GitStyle {
         index == 0 ? .accentColor : others[(index - 1) % others.count]
     }
 
+    static var otherCount: Int { others.count }
     private static let others: [Color] = [.purple, .orange, .teal, .pink, .green, .indigo, .brown]
 
     static let added = Color.green

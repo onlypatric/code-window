@@ -1,3 +1,4 @@
+import GitClient
 import SwiftUI
 import Syntax
 import Workspace
@@ -19,6 +20,7 @@ struct FileExplorer: View {
             .listStyle(.sidebar)
             // Code projects have long trees, so keep the rows compact.
             .environment(\.sidebarRowSize, .small)
+            .environment(\.gitMarks, model.git?.marks ?? [:])
             .onChange(of: model.renaming) { _, url in
                 // A row out of view doesn't exist, and couldn't take the keyboard.
                 if let url { proxy.scrollTo(url) }
@@ -66,6 +68,7 @@ private struct FileTreeRow: View {
 private struct FileLabel: View {
     let item: FileItem
     let model: WindowModel
+    @Environment(\.gitMarks) private var marks
 
     var body: some View {
         Label {
@@ -75,6 +78,8 @@ private struct FileLabel: View {
                 Text(verbatim: item.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                Spacer(minLength: 4)
+                if let kind = marks[item.url.plainPath] { ChangeMark(kind: kind) }
             }
         } icon: {
             FileIcon(name: item.name, isDirectory: item.isDirectory)
@@ -86,6 +91,34 @@ private struct FileLabel: View {
             if !item.isDirectory { model.open(item.url) }
         })
         .contextMenu { FileMenu(item: item, model: model) }
+    }
+}
+
+extension EnvironmentValues {
+    /// The changed files by full path, worked out once for the whole tree.
+    @Entry var gitMarks: [String: FileChange.Kind] = [:]
+}
+
+/// A letter for a file that isn't committed as it is.
+private struct ChangeMark: View {
+    let kind: FileChange.Kind
+
+    var body: some View {
+        Text(verbatim: letter)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .help(Text(meaning))
+            .accessibilityLabel(Text(meaning))
+    }
+
+    private var letter: String {
+        switch kind { case .new: "N"; case .conflicted: "!"; default: "M" }
+    }
+    private var color: Color {
+        switch kind { case .new: .green; case .conflicted: .red; default: .orange }
+    }
+    private var meaning: LocalizedStringResource {
+        switch kind { case .new: "New"; case .conflicted: "Needs your help"; default: "Changed" }
     }
 }
 

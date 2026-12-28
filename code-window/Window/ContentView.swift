@@ -1,3 +1,4 @@
+import GitClient
 import SwiftUI
 
 extension EnvironmentValues {
@@ -76,10 +77,34 @@ private struct WindowToolbar: ToolbarContent {
                     .help("Run This Script in a Terminal (⌘R)")
             }
         }
+        if model.folder != nil {
+            ToolbarItem(placement: .primaryAction) { GitButton(model: model) }
+        }
         ToolbarItem(placement: .primaryAction) {
             Button("New Terminal", systemImage: "terminal") { model.newTerminal() }
                 .help("New Terminal (⌘T)")
         }
+    }
+}
+
+/// The branch, and how many commits wait to be pushed or fetched.
+private struct GitButton: View {
+    let model: WindowModel
+
+    var body: some View {
+        let state = model.git?.phase == .ready ? model.git?.state : nil
+        Button { model.openGit() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.triangle.branch")
+                Text(verbatim: state?.branch ?? "Git")
+                    .lineLimit(1)
+                    .frame(maxWidth: 160)
+                    .fixedSize()
+                if let ahead = state?.ahead, ahead > 0 { Text(verbatim: "↑\(ahead)").monospacedDigit() }
+                if let behind = state?.behind, behind > 0 { Text(verbatim: "↓\(behind)").monospacedDigit() }
+            }
+        }
+        .help("Git (⌃⌘G)")
     }
 }
 
@@ -102,14 +127,14 @@ private struct WindowDialogs: ViewModifier {
                         if model.save(document) { model.close(tab) }
                     }
                     Button("Don’t Save", role: .destructive) { model.close(tab) }
-                case .terminal:
+                case .terminal, .git:
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { tab in
                 switch tab {
                 case .file: Text("Your changes will be lost if you don’t save them.")
-                case .terminal: Text("Closing this terminal stops what it’s running.")
+                case .terminal, .git: Text("Closing this terminal stops what it’s running.")
                 }
             }
             .modifier(ConflictAlert(model: model))

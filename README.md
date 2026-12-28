@@ -6,8 +6,8 @@ Electron, so it uses less memory and feels like an app Apple could have made. It
 personal project, for one user.
 
 > **Status: early.** It can open a folder, browse and manage its files, and edit
-> them in tabs with highlighting, next to terminals. Git and language tools don't
-> exist yet, and `docs/` describes them as plans. The
+> them in tabs with highlighting, next to terminals, and a Git tab with a
+> graph. Language tools don't exist yet, and `docs/` describes them as plans. The
 > [roadmap](docs/roadmap.md) tracks progress.
 
 ## What it will do

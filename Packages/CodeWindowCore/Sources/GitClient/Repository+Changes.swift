@@ -94,7 +94,7 @@ extension Repository {
     }
 
     public func switchTo(_ branch: Branch) async throws {
-        try await undoable("Switch to \(branch.name)") { try await goTo(branch) }
+        try await undoable("Switch") { try await goTo(branch) }
     }
 
     private func goTo(_ branch: Branch) async throws {
@@ -125,7 +125,7 @@ extension Repository {
     }
 
     public func deleteBranch(_ name: String) async throws {
-        try await undoable("Delete \(name)") { try await git.run("branch", "-q", "-D", "--", name) }
+        try await undoable("Delete Branch") { try await git.run("branch", "-q", "-D", "--", name) }
     }
 
     /// Moves a commit and all newer ones off this branch, onto a new one.

@@ -16,6 +16,8 @@ struct EditorArea: View {
                     TabContent(view: session.view) { [weak model, id = session.id] in model?.tabDidAppear(id) }
                         .padding(.leading, 8)
                         .id(session.id)
+                case .git(let git):
+                    GitTab(model: git) { [weak model] in model?.open($0) }
                 case nil:
                     ContentUnavailableView {
                         Label("No Open Tabs", systemImage: "doc.text")

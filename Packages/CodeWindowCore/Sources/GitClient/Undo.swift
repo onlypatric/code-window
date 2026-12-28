@@ -38,6 +38,7 @@ extension Repository {
     ///
     /// If the action fails and changed nothing, there's nothing to undo and
     /// the saved state is dropped again.
+    @discardableResult
     func undoable<Result>(
         _ title: String, keepsFiles: Bool = false, message: String? = nil, _ action: () async throws -> Result
     ) async throws -> Result {

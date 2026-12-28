@@ -1,3 +1,4 @@
+import GitClient
 import SwiftUI
 
 /// What a merge will do, shown before it happens.
@@ -18,18 +19,21 @@ struct MergeSheet: View {
             VStack(spacing: 4) {
                 Text("Merge \(source) into \(target)?")
                     .font(.title2.weight(.semibold))
-                Text("\(target) gets \(commits.count) commits. \(source) stays as it is.")
+                Text("\(target) gets ^[\(commits.count) commit](inflect: true). \(source) stays as it is.")
                     .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(commits) { commit in
+                ForEach(commits.prefix(5)) { commit in
                     HStack(spacing: 8) {
                         Circle().fill(.purple).frame(width: 7, height: 7)
                         Text(verbatim: commit.title).lineLimit(1)
                         Spacer()
                         PersonBadge(name: commit.author)
                     }
+                }
+                if commits.count > 5 {
+                    Text("And \(commits.count - 5) more").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(12)
@@ -39,9 +43,13 @@ struct MergeSheet: View {
                 Label("No conflicts. This will go smoothly.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
-                Label("Both branches changed \(conflicts.count) files in the same place. You’ll choose what to keep.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                Label {
+                    Text("Both changed ^[\(conflicts.count) file](inflect: true) in the same place. You’ll choose what to keep.")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .foregroundStyle(.orange)
+                .help(Text(verbatim: conflicts.joined(separator: "\n")))
             }
 
             HStack {

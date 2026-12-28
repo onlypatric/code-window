@@ -64,7 +64,7 @@ private struct TabSlot: View {
             if let content = model.tab(for: tab.id) {
                 TabItem(
                     id: tab.id, name: content.name, detail: content.detail, status: status(of: content),
-                    isTerminal: content.terminal != nil, isSelected: model.selectedID == tab.id,
+                    symbol: symbol(of: content), isSelected: model.selectedID == tab.id,
                     isPreview: model.previewID == tab.id, model: model)
             }
         }
@@ -74,6 +74,16 @@ private struct TabSlot: View {
         switch tab {
         case .file(let document): document.isDirty ? .edited : .normal
         case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
+        case .git: .normal
+        }
+    }
+
+    /// Files have an icon of their own.
+    private func symbol(of tab: Tab) -> String? {
+        switch tab {
+        case .file: nil
+        case .terminal: "terminal"
+        case .git: "arrow.triangle.branch"
         }
     }
 }
@@ -85,7 +95,7 @@ private struct TabItem: View {
     let name: String
     let detail: String
     let status: Status
-    let isTerminal: Bool
+    let symbol: String?
     let isSelected: Bool
     let isPreview: Bool
     let model: WindowModel
@@ -93,8 +103,8 @@ private struct TabItem: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if isTerminal {
-                Image(systemName: status == .failed ? "exclamationmark.circle" : "terminal")
+            if let symbol {
+                Image(systemName: status == .failed ? "exclamationmark.circle" : symbol)
                     .foregroundStyle(status == .failed ? .red : .secondary)
                     .imageScale(.small)
             } else {
@@ -142,7 +152,7 @@ private struct TabItem: View {
         case .edited: Text("\(name), edited")
         case .running: Text("Terminal \(name), running")
         case .failed: Text("Terminal \(name), last command failed")
-        case .normal: isTerminal ? Text("Terminal \(name)") : Text(verbatim: name)
+        case .normal: symbol == "terminal" ? Text("Terminal \(name)") : Text(verbatim: name)
         }
     }
 

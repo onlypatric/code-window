@@ -4,9 +4,8 @@ Git gets **one tab that does everything**. It's meant for someone who wants what
 Git offers but doesn't want to learn Git: you see what's going on, the app says
 what to do next, and everything can be undone.
 
-> **Status: design.** The screens exist with made-up data, in
-> `code-window/Git/GitDesignPreviews.swift`. Open that file in Xcode to try them.
-> Nothing is connected to a real repository yet.
+> **Status: working.** To change how it looks, use the previews in
+> `code-window/Git/GitDesignPreviews.swift`. They use made-up data.
 
 ![The Git tab](images/git-tab.png)
 
@@ -30,12 +29,14 @@ what to do next, and everything can be undone.
 | origin/main | main, with a cloud |
 | Ahead 2, behind 3 | 2 commits aren't on GitHub yet. 3 new ones to get. |
 | Detached HEAD | You're looking at an old version |
-| Revert | Take Back |
+| Revert | Take Back Only This |
+| Reset, checkout of an old commit | Go Back to This Version |
 | Cherry-pick | Copy Onto Current Branch |
 | Stash | Set Aside |
 | Rejected, non-fast-forward | GitHub has commits you don't have |
 
-"GitHub" is the name of whatever service the repository uses.
+"GitHub" stands for whatever server the repository uses. For your own server over SSH,
+it's the name in its address.
 
 ## The tab
 
@@ -69,6 +70,10 @@ show a letter when they've changed.
 
 ![A commit](images/git-commit.png)
 
+**Go Back to This Version** is the rollback. All files become what they were then, as
+a new commit on top, so nothing in between is lost and it's safe after a push.
+**Take Back Only This** reverses a single commit and keeps everything after it.
+
 ### Merging
 
 ![Merging](images/git-merge.png)
@@ -87,22 +92,18 @@ go on, and choose later.
 
 ## Fixing problems
 
-![Problems](images/git-problems.png)
-
 | What happened | What the app offers |
 | --- | --- |
 | GitHub has commits you don't | Get them, then push, in one click |
 | A merge, or something started in the terminal, is half done | Finish it, or stop and go back |
 | Committed to the wrong branch | Move the last commits to another branch |
-| Typo in the last message, or a forgotten file | Change the last commit; asks first if it's on GitHub |
-| Committed too early | Undo, which keeps the changes |
+| Typo in the last message, a forgotten file, or committed too early | Undo, which keeps the changes and puts the message back |
 | Switching branches would overwrite changes | Bring them along, or set them aside until you're back |
 | Looking at an old version | Back to the branch, or start one here |
-| A commit or branch seems lost | Recently Lost: a list to bring back from |
 | No repository | Start tracking this folder, with a suggested `.gitignore` |
 | Git doesn't know your name | Asks once for a name and an email |
 | Not connected to GitHub | Asks for the address and explains where to find it |
-| The login was refused | Explains why and helps you sign in again |
+| The login was refused, or the server is new to this Mac | The same push in a terminal tab, where a password can be typed |
 | Another Git command is running, or crashed | Waits, or clears the leftover lock when it's safe |
 
 ## Undo
@@ -117,12 +118,13 @@ The snapshot is an ordinary Git commit under `refs/codewindow/undo/`, made with 
 temporary index, so nothing you see changes. The graph hides those references and
 a normal push doesn't include them. They're removed after 30 days.
 
-This was tested in a throwaway repository: with staged, edited, new and deleted
-files, then a hard reset and a clean, the restored state was identical.
+Tests undo and redo seven kinds of action on real repositories with staged, edited,
+new, deleted and ignored files, and compare everything afterwards.
 
 **What it can't take back:** a push. Others may already have it. There, the app
 offers Take Back, which adds a new commit that reverses the old one. Ignored files
-aren't in the snapshot, and no action in the app deletes them.
+and new files over 20 MB aren't in the snapshot, and no action in the app deletes them.
+Undoing "Set Aside" isn't needed: Bring Back does that.
 
 If files changed since the action, undo first says what would be replaced.
 
@@ -163,8 +165,23 @@ while the tab is open, and can be turned off.
 `GraphLayout` in `GitClient` decides where dots and lines go. It's tested with 200
 random histories.
 
+Before any action, files with unsaved edits are saved, so Git sees what's on screen.
+
+Things to know before changing it:
+
+- Test against real repositories. `TestRepository` makes one, with a server.
+- Work on bytes in diffs. In Swift, `\r\n` is a single character.
+- `GIT_LITERAL_PATHSPECS` is on, so file names are never patterns. `git stash` breaks
+  with it and turns it off.
+- `git reset` during a merge ends the merge.
+
+## Not done yet
+
+- A list of recently lost commits, to bring back from
+
 ## Left out
+
+- **Pull requests.** Not needed for working alone.
 
 - **Force push, rebase and submodule editing.** Use the terminal. The app shows a
   rebase in progress and helps finish or stop it.
-- **Pull requests and issues**, for now. They need an account and GitHub's API.
