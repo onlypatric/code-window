@@ -15,12 +15,17 @@ parts, the text editor and the terminal, early.
 
 ## 1. Files and editor
 
-- [ ] Trial: Neon with TextKit 2 on a 5 MB file
-- [ ] Open a folder, with the trust question
-- [ ] File explorer with create, rename and Trash, updating from disk
-- [ ] Editor with tabs, line numbers, find and replace, saving
-- [ ] Highlighting for web languages, Python, shell, JSON and Markdown
-- [ ] Open Quickly
+- [x] Trial: highlighting with TextKit 2 on a 5 MB file
+- [x] Open a folder, with the trust question
+- [x] File explorer with create, rename and Trash, updating from disk
+- [x] Editor with tabs, line numbers, find and replace, saving
+- [x] Highlighting for web languages, Python, shell, JSON and Markdown
+- [x] Open Quickly
+
+Left for later:
+
+- [ ] Highlight the matching bracket
+- [ ] A switch to show hidden files in the explorer
 
 **Done when** you can edit a real project in it, and typing meets the target.
 

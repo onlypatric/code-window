@@ -30,7 +30,7 @@ keeps the logic testable without launching the app.
 | --- | --- | --- |
 | `Toolchain` | Shell environment, finding tools, running processes | swift-subprocess |
 | `Workspace` | File tree, file watching, documents, search | `Toolchain` |
-| `Syntax` | Parsing and highlighting | SwiftTreeSitter, grammars |
+| `Syntax` | Highlighting, typing rules, line positions | SwiftTreeSitter, grammars |
 | `GitClient` | Git commands and parsing their output | `Toolchain` |
 | `LanguageClient` | Language Server Protocol client | `Toolchain` |
 
@@ -61,26 +61,46 @@ lays out only the visible area, which is what makes large files practical.
 
 Rules that keep it fast:
 
-1. **The text storage is the only copy of the text.** ShellSwift's editor
-   copies the whole string into SwiftUI state on every edit. That is fine for
-   small config files but not here. SwiftUI only sees small facts such as
-   "has unsaved changes" and the cursor position.
+1. **The text storage is the main copy of the text.** SwiftUI only sees small
+   facts such as "has unsaved changes" and the cursor position. The highlighter
+   keeps one more copy, because it parses in the background while you type.
 2. **Never touch `layoutManager`.** Reading that property switches the text
    view to the older TextKit 1 for good. Use `textLayoutManager`.
-3. **Highlighting changes colors only**, never text, and only for the visible
-   range plus a margin.
-4. **Edits are sent on as ranges**, both to tree-sitter and to language servers.
+3. **The view's width is set by hand,** from the longest line. With
+   `isHorizontallyResizable`, TextKit 2 measures every following line after each
+   key press, which took over 100 ms in a 1 MB file.
+4. **Highlighting changes colors only**, never text, only near the visible
+   range, and only where a color differs.
+5. **Edits are sent on as ranges**, both to tree-sitter and to language servers.
 
-Keep the good parts of ShellSwift's `TextDocument`: the check for changes on
-disk, refusing binary files, turning off smart quotes, and writing in place so
-permissions are kept.
+Each document owns its editor view, so the cursor, scroll position and undo
+history survive switching tabs.
+
+Saving checks for changes on disk first, and writes in place so permissions are
+kept. Binary files are refused, and automatic corrections are off.
+
+### Highlighting
 
 Syntax colors come from tree-sitter, through
-[SwiftTreeSitter](https://github.com/ChimeHQ/SwiftTreeSitter).
-[Neon](https://github.com/ChimeHQ/Neon) connects it to `NSTextView`. Neon's
-README installs from its main branch, so pin an exact commit. Milestone 1
-starts with a short trial. If Neon flickers or misbehaves, use SwiftTreeSitter
-directly.
+[SwiftTreeSitter](https://github.com/tree-sitter/swift-tree-sitter), in a
+background actor. Two findings from the trial in milestone 1:
+
+- **Neon isn't used.** It has no suitable tagged release, and SwiftTreeSitter
+  alone was fast enough.
+- **SwiftTreeSitter's layers aren't used either.** After edits they gave
+  outdated results for code inside HTML and Markdown. Instead, embedded code is
+  parsed again each time, only where it's visible. A test makes 150 random edits
+  per language and compares the result with parsing from scratch.
+
+The grammars are pinned to exact versions, and their queries are copied into
+`Syntax/Queries`. JavaScript, CSS and Python stay on 0.23, because the package
+files of 0.25 leave out a source file and don't link.
+
+### Tabs and memory
+
+SwiftUI keeps the items and views of a reorderable container after they're
+gone. Views inside the tab bar's `ForEach` must not hold a `Document`, only its
+ID and plain values. Otherwise closed files stay in memory.
 
 ## Watching files
 

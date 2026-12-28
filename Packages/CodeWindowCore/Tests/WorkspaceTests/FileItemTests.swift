@@ -2,56 +2,42 @@ import Foundation
 import Testing
 import Workspace
 
-/// Each test gets its own temporary folder, removed afterwards.
-final class FileItemTests {
-    private let folder = FileManager.default.temporaryDirectory
-        .appending(path: "FileItemTests-\(UUID().uuidString)", directoryHint: .isDirectory)
-
-    init() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: folder)
-    }
-
-    private func addFile(_ name: String) throws {
-        try Data().write(to: folder.appending(path: name))
-    }
-
-    private func addFolder(_ name: String) throws {
-        try FileManager.default.createDirectory(
-            at: folder.appending(path: name), withIntermediateDirectories: true)
-    }
+struct FileItemTests {
+    private let folder = try! TemporaryFolder()
 
     @Test func foldersComeFirstThenNamesInFinderOrder() throws {
-        for name in ["file10.py", "file2.py", "App.tsx"] { try addFile(name) }
-        try addFolder("src")
-
-        let names = try FileItem.contents(of: folder).map(\.name)
-        #expect(names == ["src", "App.tsx", "file2.py", "file10.py"])
+        for name in ["file10.py", "file2.py", "App.tsx"] { try folder.addFile(name) }
+        try folder.addFolder("src")
+        #expect(try folder.names == ["src", "App.tsx", "file2.py", "file10.py"])
     }
 
     @Test func hidesClutterButKeepsOtherDotfiles() throws {
-        for name in [".git", "node_modules", "__pycache__"] { try addFolder(name) }
-        for name in [".DS_Store", ".env"] { try addFile(name) }
+        for name in [".git", "node_modules", "__pycache__"] { try folder.addFolder(name) }
+        for name in [".DS_Store", ".env"] { try folder.addFile(name) }
 
-        #expect(try FileItem.contents(of: folder).map(\.name) == [".env"])
-        #expect(try FileItem.contents(of: folder, hiding: []).count == 5)
+        #expect(try FileItem.contents(of: folder.url).map(\.name) == [".env"])
+        #expect(try folder.names.count == 5)
     }
 
     @Test func linkToFolderIsNotAFolder() throws {
         try FileManager.default.createSymbolicLink(
-            at: folder.appending(path: "loop"), withDestinationURL: folder)
+            at: folder.url.appending(path: "loop"), withDestinationURL: folder.url)
 
-        let item = try #require(try FileItem.contents(of: folder).first)
+        let item = try #require(try FileItem.contents(of: folder.url).first)
         #expect(item.name == "loop")
         #expect(!item.isDirectory)
     }
 
     @Test func missingFolderThrows() {
         #expect(throws: (any Error).self) {
-            try FileItem.contents(of: self.folder.appending(path: "missing"))
+            try FileItem.contents(of: folder.url.appending(path: "missing"))
         }
+    }
+
+    @Test func insideIsDecidedByWholeFolderNames() {
+        let folder = URL(filePath: "/a/app")
+        #expect(URL(filePath: "/a/app/x.js").isInside(folder))
+        #expect(folder.isInside(folder))
+        #expect(!URL(filePath: "/a/app-old/x.js").isInside(folder))
     }
 }

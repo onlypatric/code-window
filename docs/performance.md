@@ -35,8 +35,8 @@ in. Reference machine: M1 Pro, 16 GB.
 
 1. **Do nothing until it's needed.** Expand folders on demand. Start servers when
    a file needs one. Create the preview when it's shown.
-2. **Release what isn't visible.** Background tabs keep their text and undo
-   history, but drop their view and syntax tree.
+2. **Release what's closed.** Open tabs keep their editor. Closing a tab or a
+   window frees everything it used.
 3. **Keep one copy of the text.** See [Editor](architecture.md#editor).
 4. **Keep typing off the slow path.** No file access, parsing of whole files or
    process work on the main actor.
@@ -52,7 +52,7 @@ in. Reference machine: M1 Pro, 16 GB.
 | --- | --- |
 | Up to 5 MB | Everything on |
 | 5 to 50 MB | Plain text: no highlighting or language server |
-| Over 50 MB | Asks first, opens read-only |
+| Over 50 MB | Not opened |
 
 Files with extremely long lines, such as minified JavaScript, are treated as
 large whatever their size, because layout works line by line.
@@ -79,8 +79,21 @@ in milestone 0.
 | Date | Build | Project | App | App and tools | VS Code |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | Milestone 0, empty window | VS Code: folder with one small Python file | 67 MB | 67 MB | 724 MB |
+| 2026-12-28 | Milestone 1, one small file | Small sample folder | 77 MB | 77 MB | |
+| 2026-12-28 | Milestone 1, 23 files | Small sample folder | 241 MB | 241 MB | |
 
-The first row is a starting point, not a comparison: Code Window can't open
-anything yet. VS Code 1.151.1 was measured across its nine processes, with no
+The first row is a starting point, not a comparison: Code Window couldn't open
+anything then. VS Code 1.151.1 was measured across its nine processes, with no
 extensions installed and no language server for Python. The three test projects
 still need baselines, once they are chosen.
+
+Speed in milestone 1, Release build. Key presses are measured in the app, from
+the edit until the window is redrawn, not up to the screen itself.
+
+| Measure | 1 MB file | 5 MB file |
+| --- | --- | --- |
+| Open to editable | 0.06 s | 0.14 to 0.17 s |
+| Key press, middle value | 4.7 ms | 4.3 ms |
+| Key press, slowest of 60 | 9 ms | 14 ms |
+
+Open Quickly searched 50,000 names in 3 ms. Launch time hasn't been measured.

@@ -39,6 +39,10 @@
           "product-name": "Workspace",
           "build-phase": { "build-phase": "frameworks" },
         },
+        {
+          "product-name": "Syntax",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",

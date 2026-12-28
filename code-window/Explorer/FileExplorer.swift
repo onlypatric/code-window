@@ -1,0 +1,213 @@
+import SwiftUI
+import Workspace
+
+/// The file tree in the sidebar.
+struct FileExplorer: View {
+    @Bindable var model: WindowModel
+    let root: FileNode
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List(selection: $model.explorerSelection) {
+                Section(root.item.name) {
+                    ForEach(root.children ?? []) { node in
+                        FileTreeRow(node: node, model: model)
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            // Code projects have long trees, so keep the rows compact.
+            .environment(\.sidebarRowSize, .small)
+            .onChange(of: model.renaming) { _, url in
+                // A row out of view doesn't exist, and couldn't take the keyboard.
+                if let url { proxy.scrollTo(url) }
+            }
+        }
+        .contextMenu {
+            NewItemButtons(model: model, folder: root.item.url)
+        }
+        .onChange(of: model.explorerSelection) { _, url in
+            if let url { model.explorerDidSelect(url) }
+        }
+        .onKeyPress(.return) {
+            guard model.renaming == nil, let url = model.explorerSelection else { return .ignored }
+            model.renaming = url
+            return .handled
+        }
+        .onDeleteCommand {
+            if let url = model.explorerSelection, model.renaming == nil { model.moveToTrash(url) }
+        }
+    }
+}
+
+/// A file, or a folder with the rows inside it.
+private struct FileTreeRow: View {
+    @Bindable var node: FileNode
+    let model: WindowModel
+
+    var body: some View {
+        if node.item.isDirectory {
+            DisclosureGroup(isExpanded: $node.isExpanded) {
+                ForEach(node.children ?? []) { child in
+                    FileTreeRow(node: child, model: model)
+                }
+            } label: {
+                FileLabel(item: node.item, model: model)
+            }
+            .tag(node.id)
+        } else {
+            FileLabel(item: node.item, model: model)
+                .tag(node.id)
+        }
+    }
+}
+
+private struct FileLabel: View {
+    let item: FileItem
+    let model: WindowModel
+
+    var body: some View {
+        Label {
+            if model.renaming == item.url {
+                RenameField(name: item.name) { model.finishRenaming(item.url, to: $0) }
+            } else {
+                Text(verbatim: item.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        } icon: {
+            FileIcon(name: item.name, isDirectory: item.isDirectory)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        // A double click keeps the tab that a single click only previews.
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            if !item.isDirectory { model.open(item.url) }
+        })
+        .contextMenu { FileMenu(item: item, model: model) }
+    }
+}
+
+/// Editing a name in place. Nil means it was cancelled.
+///
+/// An AppKit field, because SwiftUI can't move the keyboard from the editor
+/// (an AppKit view) into a list row that has only just appeared.
+private struct RenameField: NSViewRepresentable {
+    let name: String
+    let onFinish: (String?) -> Void
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = Field(string: name)
+        field.delegate = context.coordinator
+        field.isBordered = false
+        field.drawsBackground = true
+        field.focusRingType = .exterior
+        field.lineBreakMode = .byTruncatingMiddle
+        field.cell?.isScrollable = true
+        field.setAccessibilityLabel(String(localized: "Name"))
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.onFinish = onFinish
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var onFinish: (String?) -> Void
+        private var isCancelled = false
+
+        init(onFinish: @escaping (String?) -> Void) { self.onFinish = onFinish }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            isCancelled = true
+            control.window?.makeFirstResponder(nil)
+            return true
+        }
+
+        /// Also runs when the person clicks elsewhere, which keeps the new
+        /// name, as in Finder.
+        func controlTextDidEndEditing(_ notification: Notification) {
+            onFinish(isCancelled ? nil : (notification.object as? NSTextField)?.stringValue)
+        }
+    }
+
+    private final class Field: NSTextField {
+        private var hasTakenFocus = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil, !hasTakenFocus else { return }
+            hasTakenFocus = true
+            // After the list has finished placing the row.
+            Task { [weak self] in
+                guard let self, let window, window.makeFirstResponder(self) else { return }
+                // Select the name without its extension, ready to be replaced.
+                let base = (stringValue as NSString).deletingPathExtension
+                currentEditor()?.selectedRange = NSRange(location: 0, length: base.utf16.count)
+            }
+        }
+    }
+}
+
+private struct NewItemButtons: View {
+    let model: WindowModel
+    let folder: URL
+
+    var body: some View {
+        Button("New File") { model.createItem(in: folder, isDirectory: false) }
+        Button("New Folder") { model.createItem(in: folder, isDirectory: true) }
+    }
+}
+
+private struct FileMenu: View {
+    let item: FileItem
+    let model: WindowModel
+
+    var body: some View {
+        NewItemButtons(model: model, folder: item.isDirectory ? item.url : item.url.deletingLastPathComponent())
+        Divider()
+        Button("Rename") { model.renaming = item.url }
+        Button("Duplicate") { model.duplicate(item.url) }
+        Button("Move to Trash", role: .destructive) { model.moveToTrash(item.url) }
+        Divider()
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+        Button("Copy Path") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(item.url.plainPath, forType: .string)
+        }
+    }
+}
+
+/// A symbol for a kind of file, with a few quiet colors.
+struct FileIcon: View {
+    let name: String
+    var isDirectory = false
+
+    var body: some View {
+        let (symbol, color) = appearance
+        Image(systemName: symbol)
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
+    }
+
+    private var appearance: (String, Color) {
+        if isDirectory { return ("folder", .accentColor) }
+        return switch (name as NSString).pathExtension.lowercased() {
+        case "js", "mjs", "cjs": ("curlybraces", .yellow)
+        case "ts", "mts", "cts": ("curlybraces", .blue)
+        case "jsx", "tsx": ("atom", .cyan)
+        case "html", "htm": ("chevron.left.forwardslash.chevron.right", .orange)
+        case "css", "scss": ("paintbrush", .purple)
+        case "json", "jsonc", "yml", "yaml", "toml": ("gearshape", .secondary)
+        case "py", "pyi": ("chevron.left.forwardslash.chevron.right", .green)
+        case "sh", "zsh", "bash": ("terminal", .secondary)
+        case "md", "markdown": ("text.document", .secondary)
+        case "png", "jpg", "jpeg", "gif", "webp", "svg", "ico": ("photo", .secondary)
+        default: ("document", .secondary)
+        }
+    }
+}

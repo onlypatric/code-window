@@ -1,0 +1,53 @@
+import SwiftUI
+
+/// The sidebar: a row of icons to choose a section, and the section below it.
+struct SidebarView: View {
+    @Bindable var model: WindowModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Sidebar Section", selection: $model.sidebarSection) {
+                ForEach(SidebarSection.allCases) { section in
+                    Label {
+                        Text(section.title)
+                    } icon: {
+                        Image(systemName: section.symbol)
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(Text(section.title))
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+
+            if model.sidebarSection == .files, let root = model.root {
+                FileExplorer(model: model, root: root)
+            } else {
+                EmptySection(section: model.sidebarSection)
+            }
+        }
+    }
+}
+
+private struct EmptySection: View {
+    let section: SidebarSection
+    @Environment(\.openFolder) private var openFolder
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(section.emptyMessage)
+            } icon: {
+                Image(systemName: section.symbol)
+            }
+        } actions: {
+            if section == .files {
+                Button("Open Folder…") { openFolder() }
+            }
+        }
+        .controlSize(.small)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

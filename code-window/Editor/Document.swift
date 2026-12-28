@@ -1,0 +1,200 @@
+import AppKit
+import Observation
+import Syntax
+import Workspace
+
+/// A file open in a tab. The editor's text storage is the only copy of the
+/// text here; views see just small facts such as `isDirty`.
+@Observable
+final class Document: Identifiable {
+    enum State: Equatable {
+        case loading
+        case ready
+        /// Can't be edited here, with the reason.
+        case unsupported(String)
+    }
+
+    struct Cursor: Equatable {
+        var line = 1
+        var column = 1
+    }
+
+    /// Bigger files, or ones with extremely long lines, open as plain text.
+    nonisolated static let maxHighlightedBytes = 5_000_000
+    nonisolated static let maxHighlightedLine = 10_000
+    nonisolated static let maxBytes = 50_000_000
+
+    let id = UUID()
+    private(set) var url: URL
+    private(set) var language: SourceLanguage?
+    private(set) var state = State.loading
+    private(set) var isDirty = false
+    var cursor = Cursor()
+    /// The file changed on disk while it had edits here, so saving has to ask.
+    var hasConflict = false
+
+    @ObservationIgnored private(set) var editor: CodeEditor?
+    /// Called when the text starts to differ from what's saved.
+    @ObservationIgnored var onEdit: (() -> Void)?
+    @ObservationIgnored let undoManager = UndoManager()
+    /// What the file looked like when it was last read or written.
+    @ObservationIgnored private var fingerprint: Fingerprint?
+    /// Tells whether the text is back to what's saved, without a second copy.
+    @ObservationIgnored private var savedLength = 0
+    @ObservationIgnored private var savedHash = 0
+
+    var name: String { url.lastPathComponent }
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    /// The editor should take the keyboard when it appears.
+    @ObservationIgnored private(set) var wantsFocus = false
+
+    /// Puts the keyboard in the editor, now or once it's on screen.
+    func focusEditor() {
+        if let textView = editor?.textView, let window = textView.window {
+            wantsFocus = false
+            window.makeFirstResponder(textView)
+        } else {
+            wantsFocus = true
+        }
+    }
+
+    // MARK: Reading
+
+    private struct Fingerprint: Equatable {
+        var modified: Date
+        var size: Int
+
+        nonisolated init?(_ url: URL) {
+            // A new URL each time, because URLs remember old answers.
+            let values = try? URL(filePath: url.plainPath).resolvingSymlinksInPath()
+                .resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            guard let modified = values?.contentModificationDate, let size = values?.fileSize else { return nil }
+            self.modified = modified
+            self.size = size
+        }
+    }
+
+    private enum Contents {
+        case text(String, language: SourceLanguage?, highlights: Bool, rules: EditingRules, Fingerprint?)
+        case unsupported(String)
+    }
+
+    /// Reads the file for the first time and creates its editor.
+    func load() async {
+        switch await Self.read(url) {
+        case .unsupported(let reason):
+            state = .unsupported(reason)
+        case .text(let text, let language, let highlights, let rules, let fingerprint):
+            self.language = language
+            self.fingerprint = fingerprint
+            let editor = CodeEditor(document: self, text: text, rules: rules)
+            self.editor = editor
+            markSaved(text)
+            state = .ready
+            if highlights, let language { editor.startHighlighting(language) }
+        }
+    }
+
+    @concurrent
+    private nonisolated static func read(_ url: URL) async -> Contents {
+        let fingerprint = Fingerprint(url)
+        if let size = fingerprint?.size, size > maxBytes {
+            return .unsupported(String(localized: "This file is too large to open here."))
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return .unsupported(error.localizedDescription)
+        }
+        guard !data.contains(0) else {
+            return .unsupported(String(localized: "This looks like a binary file, not text."))
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+            return .unsupported(String(localized: "This file isn’t UTF-8 text."))
+        }
+
+        let firstLine = String(text.prefix { !$0.isNewline }.prefix(200))
+        let language = SourceLanguage(fileName: url.lastPathComponent, firstLine: firstLine)
+        var longest = 0, current = 0
+        for byte in data {
+            if byte == 10 { longest = max(longest, current); current = 0 } else { current += 1 }
+        }
+        let highlights = data.count <= maxHighlightedBytes && max(longest, current) <= maxHighlightedLine
+        return .text(text, language: language, highlights: highlights,
+                     rules: EditingRules(language: language, text: text), fingerprint)
+    }
+
+    /// Takes in a change made by another program. Unsaved edits are never
+    /// replaced; saving asks about the conflict instead.
+    func refreshFromDisk() async {
+        guard state == .ready, !isDirty else { return }
+        guard let current = Fingerprint(url), current != fingerprint else { return }
+        guard case .text(let text, _, _, _, let newFingerprint) = await Self.read(url),
+              !isDirty, let editor
+        else { return }
+        fingerprint = newFingerprint
+        guard text != editor.text else { return }
+        editor.replaceAll(with: text)
+        undoManager.removeAllActions()
+        markSaved(text)
+    }
+
+    // MARK: Saving
+
+    /// Writes the text to disk, unless another program changed the file and
+    /// `overwriting` is false. Returns whether the file is now saved.
+    @discardableResult
+    func save(overwriting: Bool = false) throws -> Bool {
+        guard state == .ready, let editor else { return true }
+        // A deleted file is simply created again.
+        if !overwriting, let current = Fingerprint(url), current != fingerprint {
+            hasConflict = true
+            return false
+        }
+        let text = editor.text
+        // In place, so the owner, permissions and links stay as they were.
+        try Data(text.utf8).write(to: url)
+        fingerprint = Fingerprint(url)
+        // Undo stops at the moment of saving.
+        editor.textView.breakUndoCoalescing()
+        markSaved(text)
+        return true
+    }
+
+    /// Throws away the edits and reads the file again.
+    func revert() async {
+        isDirty = false
+        fingerprint = nil
+        await refreshFromDisk()
+    }
+
+    private func markSaved(_ text: String) {
+        savedLength = text.utf16.count
+        savedHash = text.hashValue
+        isDirty = false
+    }
+
+    /// Called by the editor after every change to the text.
+    func textDidChange(length: Int) {
+        // Only text of the same length can be the saved text again.
+        let dirty = length != savedLength || editor?.text.hashValue != savedHash
+        guard dirty != isDirty else { return }
+        isDirty = dirty
+        if dirty { onEdit?() }
+    }
+
+    /// Follows a file that was renamed or moved.
+    func fileDidMove(to newURL: URL) {
+        url = newURL
+        let newLanguage = SourceLanguage(fileName: newURL.lastPathComponent, firstLine: editor?.firstLine ?? "")
+        if newLanguage != language {
+            language = newLanguage
+            editor?.languageDidChange(to: newLanguage)
+        }
+    }
+}

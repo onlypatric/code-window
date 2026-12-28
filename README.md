@@ -5,8 +5,9 @@ parts of VS Code you use every day, built with SwiftUI and AppKit instead of
 Electron, so it uses less memory and feels like an app Apple could have made. It's a
 personal project, for one user.
 
-> **Status: early.** The window layout exists, but it can't open folders or
-> files yet. `docs/` mostly describes what will be built. The
+> **Status: early.** It can open a folder, browse and manage its files, and edit
+> them in tabs with highlighting. The terminal, Git and language tools don't
+> exist yet, and `docs/` describes them as plans. The
 > [roadmap](docs/roadmap.md) tracks progress.
 
 ## What it will do

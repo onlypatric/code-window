@@ -42,9 +42,11 @@ using system components as they are and leaving things out.
 | Trailing side | `.inspector` | Live preview, file history |
 | Settings | `Settings` scene | Standard form, opened with ⌘, |
 
-There is no status bar. The branch goes in the toolbar, and line, column,
-language and indentation go in a small control at the bottom corner of the
-editor.
+There is no status bar. The branch goes in the toolbar, and the line, column and
+language are at the end of the tab bar.
+
+One click in the explorer previews a file in a temporary tab, shown in italics.
+Editing or double-clicking keeps it.
 
 ## Liquid Glass
 
