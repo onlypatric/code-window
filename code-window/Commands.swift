@@ -107,6 +107,13 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("/")
                 .disabled(model?.selectedDocument?.state != .ready)
 
+            Menu("Cursors") {
+                LineButton("Select Next Occurrence", .nextOccurrence, KeyboardShortcut("d"), model: model)
+                LineButton("Select All Occurrences", .allOccurrences, KeyboardShortcut("l", modifiers: [.command, .shift]), model: model)
+                LineButton("Add Cursor Above", .cursorAbove, KeyboardShortcut(.upArrow, modifiers: [.command, .option]), model: model)
+                LineButton("Add Cursor Below", .cursorBelow, KeyboardShortcut(.downArrow, modifiers: [.command, .option]), model: model)
+            }
+
             Menu("Lines") {
                 LineButton("Move Line Up", .moveUp, KeyboardShortcut(.upArrow, modifiers: .option), model: model)
                 LineButton("Move Line Down", .moveDown, KeyboardShortcut(.downArrow, modifiers: .option), model: model)

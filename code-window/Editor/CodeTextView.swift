@@ -9,6 +9,27 @@ import Syntax
 final class CodeTextView: NSTextView {
     weak var editor: CodeEditor?
     var rules = EditingRules(language: nil, indentUnit: "    ", lineEnding: "\n")
+    /// The cursors besides the view's own selection.
+    var extraCursors: [NSRange] = []
+    /// Set while the cursors move together, so they aren't dropped for it.
+    var isPlacingCursors = false
+    /// Whether Command-D looks for whole names, as after starting from one.
+    var matchesWholeWords = false
+
+    // A click or a command that moves the selection leaves just that one.
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        if !isPlacingCursors, !extraCursors.isEmpty {
+            extraCursors = []
+            needsDisplay = true
+        }
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    // Other changes to the text would leave the cursors in the wrong places.
+    override func didChangeText() {
+        if !isPlacingCursors { extraCursors = [] }
+        super.didChangeText()
+    }
 
     static func attributes(font: NSFont) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -60,6 +81,8 @@ final class CodeTextView: NSTextView {
             SyntaxTheme.currentLine.setFill()
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).intersection(rect).fill()
         }
+        drawMatches()
+        drawCursors()
         drawProblems(in: rect)
         drawProblemMessages()
         if let linkRange {
@@ -230,6 +253,11 @@ final class CodeTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         editor?.closePanels()
+        // Option-click adds a cursor. Option-drag still selects a column.
+        if event.modifierFlags.intersection([.command, .option, .shift, .control]) == .option, event.clickCount == 1,
+           window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: false)?.type == .leftMouseUp {
+            return toggleCursor(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+        }
         if event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command, event.clickCount == 1,
            let index = character(at: convert(event.locationInWindow, from: nil)), word(at: index) != nil {
             linkRange = nil
@@ -291,7 +319,7 @@ final class CodeTextView: NSTextView {
 
     // MARK: Typing
 
-    private var contents: NSString { string as NSString }
+    var contents: NSString { string as NSString }
 
     /// Makes a change as one step for undo.
     private func perform(_ change: TypingChange?) -> Bool {
@@ -310,6 +338,10 @@ final class CodeTextView: NSTextView {
     override func insertText(_ string: Any, replacementRange: NSRange) {
         // Leave accents and other languages' input methods alone.
         let typed = string as? String
+        if let typed, !extraCursors.isEmpty, !hasMarkedText(), replacementRange.location == NSNotFound {
+            let text = contents
+            return changeAtCursors { rules.typing(typed, in: text, selection: $0) ?? MultiCursor.replacing($0, with: typed) }
+        }
         if hasMarkedText() || replacementRange.location != NSNotFound || typed == nil
             || !perform(rules.typing(typed ?? "", in: contents, selection: selectedRange())) {
             super.insertText(string, replacementRange: replacementRange)
@@ -318,6 +350,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func doCommand(by selector: Selector) {
+        if performAtCursors(selector) { return }
         if editor?.completions.handle(selector) == true { return }
         // Moving the cursor away ends the completion.
         if selector != #selector(deleteBackward(_:)) { editor?.completions.hide() }
@@ -364,6 +397,13 @@ final class CodeTextView: NSTextView {
     func run(_ command: LineCommand) {
         editor?.closePanels()
         breakUndoCoalescing()
+        switch command {
+        case .nextOccurrence: return selectNextOccurrence()
+        case .allOccurrences: return selectAllOccurrences()
+        case .cursorAbove: return addCursor(above: true)
+        case .cursorBelow: return addCursor(above: false)
+        default: break
+        }
         let text = contents, selection = selectedRange()
         let change: TypingChange? = switch command {
         case .moveUp: rules.moveLines(in: text, selection: selection, down: false)
@@ -376,6 +416,8 @@ final class CodeTextView: NSTextView {
         case .join: rules.joinLines(in: text, selection: selection)
         case .indent: rules.indentLines(in: text, selection: selection)
         case .outdent: rules.outdent(in: text, selection: selection)
+        // These only move cursors, and were done above.
+        case .nextOccurrence, .allOccurrences, .cursorAbove, .cursorBelow: nil
         }
         if !perform(change) { NSSound.beep() }
         breakUndoCoalescing()
@@ -395,16 +437,19 @@ final class CodeTextView: NSTextView {
     }
 
     override func copy(_ sender: Any?) {
+        if copyAtCursors() { return }
         if selectedRange().length == 0 { copyLine() } else { super.copy(sender) }
     }
 
     override func cut(_ sender: Any?) {
+        if copyAtCursors() { return changeAtCursors { MultiCursor.replacing($0, with: "") } }
         guard selectedRange().length == 0 else { return super.cut(sender) }
         copyLine()
         run(.delete)
     }
 
     override func paste(_ sender: Any?) {
+        if pasteAtCursors() { return }
         let pasteboard = NSPasteboard.general
         guard selectedRange().length == 0, pasteboard.string(forType: Self.linesType) != nil,
               let lines = pasteboard.string(forType: .string)
@@ -441,6 +486,7 @@ final class CodeTextView: NSTextView {
 /// The commands that work on whole lines.
 enum LineCommand {
     case moveUp, moveDown, copyUp, copyDown, delete, insertBelow, insertAbove, join, indent, outdent
+    case nextOccurrence, allOccurrences, cursorAbove, cursorBelow
 
     /// The command for a key press, as in VS Code.
     init?(_ event: NSEvent) {
@@ -453,6 +499,10 @@ enum LineCommand {
         case (125, [.option, .shift]): self = .copyDown
         case (36, .command): self = .insertBelow
         case (36, [.command, .shift]): self = .insertAbove
+        case (126, [.command, .option]): self = .cursorAbove
+        case (125, [.command, .option]): self = .cursorBelow
+        case (_, .command) where key == "d": self = .nextOccurrence
+        case (_, [.command, .shift]) where key == "l": self = .allOccurrences
         case (_, [.command, .shift]) where key == "k": self = .delete
         case (_, [.control, .shift]) where key == "j": self = .join
         default: return nil
