@@ -19,7 +19,7 @@ started.
 ## Targets
 
 These are **goals, not measurements**. Revise them as [results](#results) come
-in. Reference machine: M1 Pro, 16 GB.
+in.
 
 | Measure | Target |
 | --- | --- |

@@ -11,9 +11,9 @@ Made for Python, shell scripts and web development.
    work for panels that are closed.
 3. **No new dependency** when AppKit, SwiftUI or a language server can do it.
 4. **Problems are impossible to miss,** and one click or key from the code.
-5. **Every command is in the menu bar,** with a shortcut that works on an
-   Italian keyboard. Never take a key that types a character there
-   (`[ ] { } @ # \ | ~` and the backtick all need ⌥).
+5. **Every command is in the menu bar,** with a shortcut that works on
+   non-US keyboards. Never take a key that types a character
+   (on many layouts `[ ] { } @ # \ | ~` and the backtick need ⌥).
 
 ## Already there
 
@@ -29,7 +29,7 @@ web.
 ## Now: the things your hands expect
 
 ### Typing
-- [x] Type `` ` `` and `~` everywhere (⌥\ and ⌥5 on Italian - Pro)
+- [x] Type `` ` `` and `~` everywhere
 - [x] ⌥↑ / ⌥↓ move the line or selected lines
 - [x] ⇧⌥↑ / ⇧⌥↓ duplicate the line or selected lines
 - [x] Tab / ⇧Tab indent and outdent lines
