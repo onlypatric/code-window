@@ -3,14 +3,12 @@
 A native macOS code editor for Python, shell scripts and web development,
 built with SwiftUI and AppKit.
 
-**I made this editor for me.** It is built around my Mac, my keyboard and the
-way I work.
+**I made this editor for me,** for my MacBook Pro.
 
 - **No Windows or Linux version.** I do not plan to port it.
-- **No tuning for other Macs.** Speed and memory are measured on my M1 Pro
-  with 16 GB. It may run well elsewhere, but I won't optimize for it.
+- **No tuning for other Macs.** It may run well on them, but I won't optimize
+  for them.
 - **No other use cases.** If I don't need a feature, I don't plan to add it.
-  The shortcuts are chosen for an Italian keyboard.
 
 You're welcome to read the code, use it or fork it under the
 [MIT License](LICENSE), as it is and without any promise of support.
