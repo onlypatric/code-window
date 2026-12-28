@@ -52,8 +52,13 @@ show a letter when they've changed.
 - Your uncommitted changes are the dashed dot at the top: not history yet.
 - Branch names sit beside their newest commit. A cloud means it's on GitHub. A
   small laptop marks commits that are only on this Mac.
-- **Drag a branch onto another** to merge it. Double-click one to switch to it.
-  Every drag also has a menu command.
+- **Work on a branch** by clicking any of its commits and pressing the blue button, by
+  double-clicking its name, or from the branch menu.
+- **Drag a branch onto another** to merge it. A hint beside the pointer says what
+  letting go will do, and the whole row counts as the target. There's a button and a
+  menu command for it too.
+- Rolling back is only offered for commits that are part of the branch you're on. For
+  others, the buttons are about their own branch.
 - A new commit drops into place on the line, unless Reduce Motion is on.
 
 ### Committing
@@ -173,6 +178,10 @@ Things to know before changing it:
 - Work on bytes in diffs. In Swift, `\r\n` is a single character.
 - `GIT_LITERAL_PATHSPECS` is on, so file names are never patterns. `git stash` breaks
   with it and turns it off.
+- Dragging is an ordinary mouse gesture, not the system's drag and drop. That can say
+  what will happen, and tests can send it real mouse events.
+- Plurals are written out in `Count`. The system's automatic ones take "commit" for a
+  verb and say "3 commit".
 - `git reset` during a merge ends the merge.
 
 ## Not done yet

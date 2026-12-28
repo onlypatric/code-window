@@ -63,7 +63,7 @@ private struct CommitComposer: View {
                 .font(.callout)
                 .lineLimit(2...5)
             Button { model.commit() } label: {
-                Text("Commit ^[\(model.includedFiles.count) File](inflect: true) to \(model.state.branch ?? "")")
+                Text("Commit \(Count.Files(model.includedFiles.count)) to \(model.state.branch ?? "")")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -197,7 +197,7 @@ struct ChunkView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(showsAll ? chunk.lines : Array(chunk.lines.prefix(Self.limit))) { DiffLineView(line: $0) }
             if !showsAll, chunk.lines.count > Self.limit {
-                Button("Show ^[\(chunk.lines.count - Self.limit) More Line](inflect: true)") { showsAll = true }
+                Button("Show All \(chunk.lines.count) Lines") { showsAll = true }
                     .buttonStyle(.link)
                     .padding(8)
             }

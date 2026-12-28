@@ -19,7 +19,7 @@ struct MergeSheet: View {
             VStack(spacing: 4) {
                 Text("Merge \(source) into \(target)?")
                     .font(.title2.weight(.semibold))
-                Text("\(target) gets ^[\(commits.count) commit](inflect: true). \(source) stays as it is.")
+                Text("\(target) gets \(Count.commits(commits.count)). \(source) stays as it is.")
                     .foregroundStyle(.secondary)
             }
 
@@ -44,7 +44,7 @@ struct MergeSheet: View {
                     .foregroundStyle(.green)
             } else {
                 Label {
-                    Text("Both changed ^[\(conflicts.count) file](inflect: true) in the same place. You’ll choose what to keep.")
+                    Text("Both changed \(Count.files(conflicts.count)) in the same place. You’ll choose what to keep.")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }

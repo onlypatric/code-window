@@ -406,11 +406,26 @@ struct ServerTests {
         #expect(failure?.reason == .serverIsAhead)
         try await ada.repository.fetch()
         #expect(Situation(try await ada.repository.state()) == .bothHaveCommits(ahead: 1, behind: 1))
-        #expect(try await ada.repository.getCommits())
+        #expect(try await ada.repository.getCommits(from: "origin/main"))
         #expect(ada.read("b") == "1")
         try await ada.repository.push("main", hasUpstream: true, remote: "origin")
         #expect(Situation(try await ada.repository.state()) == .upToDate)
         withExtendedLifetime(bob) {}
+    }
+
+    @Test func aBranchPushedFromTheTerminalIsRecognized() async throws {
+        let ada = try await TestRepository()
+        try ada.write("a", "1"); try await ada.commitAll("First")
+        try await ada.createServer()
+        // Without -u, Git doesn't connect the two.
+        try await ada.repository.git.run("push", "-q", "origin", "main")
+        #expect(try await ada.repository.state().commits[0].labels == [BranchLabel(name: "main", place: .both, isCurrent: true)])
+        #expect(Situation(try await ada.repository.state()) == .upToDate)
+        try ada.write("a", "2"); try await ada.commitAll("Second")
+        #expect(Situation(try await ada.repository.state()) == .commitsToPush(1))
+        #expect(try await ada.repository.getCommits(from: "origin/main"))
+        try await ada.repository.push("main", hasUpstream: true, remote: "origin")
+        #expect(Situation(try await ada.repository.state()) == .upToDate)
     }
 
     @Test func branchesOnTheServerCanBeOpened() async throws {

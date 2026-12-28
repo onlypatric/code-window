@@ -224,11 +224,12 @@ extension Repository {
 
     public func fetch() async throws { try await git.run("fetch", "-q", "--all") }
 
-    /// Gets the server's commits for this branch. Returns false on conflicts.
+    /// Gets the server's commits for this branch, such as from `origin/main`.
+    /// Returns false on conflicts.
     @discardableResult
-    public func getCommits() async throws -> Bool {
+    public func getCommits(from upstream: String) async throws -> Bool {
         try await fetch()
-        return try await undoable("Get Commits") { try await merge(["--no-edit", "@{upstream}"]) }
+        return try await undoable("Get Commits") { try await merge(["--no-edit", "refs/remotes/\(upstream)"]) }
     }
 
     public func push(_ branch: String, hasUpstream: Bool, remote: String) async throws {

@@ -132,7 +132,7 @@ private struct BranchMenu: View {
         let onlyOnline = model.state.branches.filter { branch in branch.isRemote && !here.contains { $0.name == branch.name } }
         Menu {
             Button("Try Something New…", systemImage: "plus") { model.branchRequest = .init() }
-            Section("Switch To") {
+            Section("Work On") {
                 ForEach(here) { branch in
                     Toggle(branch.name, isOn: Binding { branch.name == model.state.branch } set: { _ in model.switchTo(branch) })
                 }

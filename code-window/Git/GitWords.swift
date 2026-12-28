@@ -1,6 +1,15 @@
 import GitClient
 import SwiftUI
 
+/// "1 commit", "2 commits". Written out, because the system's automatic
+/// plurals take "commit" for a verb.
+enum Count {
+    static func commits(_ count: Int) -> String { count == 1 ? String(localized: "1 commit") : String(localized: "\(count) commits") }
+    static func Commits(_ count: Int) -> String { count == 1 ? String(localized: "1 Commit") : String(localized: "\(count) Commits") }
+    static func files(_ count: Int) -> String { count == 1 ? String(localized: "1 file") : String(localized: "\(count) files") }
+    static func Files(_ count: Int) -> String { count == 1 ? String(localized: "1 File") : String(localized: "\(count) Files") }
+}
+
 /// Where things stand, in words, and the one thing worth doing next.
 struct GitHeadline {
     enum Mood { case calm, ready, attention }
@@ -23,7 +32,7 @@ extension GitModel {
         switch Situation(state) {
         case .conflicts(let count):
             return GitHeadline(
-                mood: .attention, title: "^[\(count) file](inflect: true) needs your help",
+                mood: .attention, title: count == 1 ? "1 file needs your help" : "\(count) files need your help",
                 explanation: "Both sides changed the same lines. Nothing is lost. Choose what to keep below.")
         case .readyToFinish:
             return GitHeadline(
@@ -54,19 +63,19 @@ extension GitModel {
                 actionTitle: "Bring Back", symbol: "tray.and.arrow.up") { [self] in bringBack() }
         case .bothHaveCommits(_, let behind):
             return GitHeadline(
-                mood: .attention, title: "\(name) has ^[\(behind) commit](inflect: true) you don’t have",
+                mood: .attention, title: "\(name) has \(Count.commits(behind)) you don’t have",
                 explanation: "Get the new work first, then yours can be pushed.",
                 actionTitle: "Get and Push", symbol: "arrow.up.arrow.down") { [self] in getCommits(thenPush: true) }
         case .serverHasCommits(let count):
             return GitHeadline(
-                mood: .ready, title: "\(name) has ^[\(count) new commit](inflect: true)",
+                mood: .ready, title: count == 1 ? "\(name) has 1 new commit" : "\(name) has \(count) new commits",
                 explanation: "Get them to be up to date.",
-                actionTitle: "Get ^[\(count) Commit](inflect: true)", symbol: "arrow.down") { [self] in getCommits() }
+                actionTitle: "Get \(Count.Commits(count))", symbol: "arrow.down") { [self] in getCommits() }
         case .commitsToPush(let count):
             return GitHeadline(
-                mood: .ready, title: "^[\(count) commit](inflect: true) not on \(name) yet",
+                mood: .ready, title: count == 1 ? "1 commit isn’t on \(name) yet" : "\(count) commits aren’t on \(name) yet",
                 explanation: "Only this Mac has this work until you push.",
-                actionTitle: "Push ^[\(count) Commit](inflect: true)", symbol: "arrow.up") { [self] in push() }
+                actionTitle: "Push \(Count.Commits(count))", symbol: "arrow.up") { [self] in push() }
         case .newBranchToPush:
             return GitHeadline(
                 mood: .ready, title: "This branch is only on this Mac",
@@ -79,7 +88,7 @@ extension GitModel {
                 actionTitle: "Connect…", symbol: "link") { [self] in form = .server }
         case .uncommittedChanges(let count):
             return GitHeadline(
-                mood: .ready, title: "^[\(count) changed file](inflect: true)",
+                mood: .ready, title: count == 1 ? "1 changed file" : "\(count) changed files",
                 explanation: "Commit when it’s worth keeping. Everything else is on \(name).", icon: "pencil")
         case .upToDate:
             return GitHeadline(

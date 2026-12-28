@@ -131,6 +131,7 @@ final class GitModel: Identifiable {
                 // A new commit drops into place.
                 let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || phase == .loading
                 withAnimation(isCalm ? nil : .snappy) { state = new }
+                findBranchesOfCommits()
             }
             revision += 1
             phase = .ready
@@ -185,6 +186,36 @@ final class GitModel: Identifiable {
 
     var currentBranch: Branch? { state.branches.first { !$0.isRemote && $0.name == state.branch } }
     var selectedCommit: CommitItem? { state.commits.first { $0.id == selection } }
+
+    /// The commits the current branch is made of.
+    private(set) var ownHistory: Set<String> = []
+    /// Which other branch a commit belongs to, for commits that aren't in the
+    /// current one.
+    @ObservationIgnored private var homes: [String: Branch] = [:]
+
+    private func findBranchesOfCommits() {
+        let parents = Dictionary(state.commits.map { ($0.id, $0.parents) }, uniquingKeysWith: { $1 })
+        var own: Set<String> = [], next = [state.head].compactMap { $0 }
+        while let id = next.popLast() {
+            if own.insert(id).inserted { next += parents[id] ?? [] }
+        }
+        ownHistory = own
+        homes = [:]
+        for branch in state.branches.sorted(by: { !$0.isRemote && $1.isRemote }) {
+            var id: String? = branch.commit
+            while let current = id, !own.contains(current), homes[current] == nil {
+                homes[current] = branch
+                id = parents[current]?.first
+            }
+        }
+    }
+
+    /// The branch to work on after clicking a commit: one that has its name
+    /// there, or else the one the commit belongs to. Nil if you're on it.
+    func home(of commit: CommitItem) -> Branch? {
+        if commit.labels.contains(where: \.isCurrent) { return nil }
+        return commit.labels.first { $0.name != state.branch }.flatMap { branch($0) } ?? homes[commit.id]
+    }
 
     func branch(_ label: BranchLabel) -> Branch? {
         state.branches.first { $0.name == label.name && $0.remote == label.remote }
@@ -447,10 +478,10 @@ final class GitModel: Identifiable {
     }
 
     func getCommits(thenPush: Bool = false) {
-        guard let branch = state.branch else { return }
+        guard let branch = state.branch, let upstream = state.upstream else { return }
         let remote = server?.name ?? "origin"
         perform("Getting commits from \(serverName)…") { repository in
-            let isDone = try await repository.getCommits()
+            let isDone = try await repository.getCommits(from: upstream)
             if thenPush, isDone { try await repository.push(branch, hasUpstream: true, remote: remote) }
         }
     }
@@ -503,6 +534,7 @@ final class GitModel: Identifiable {
         state = sample
         phase = .ready
         self.undo = undo
+        findBranchesOfCommits()
     }
     #endif
 }

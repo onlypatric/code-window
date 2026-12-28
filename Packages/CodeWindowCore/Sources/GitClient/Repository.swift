@@ -35,6 +35,7 @@ public struct Repository: Sendable {
         parseStatus(try await statusOutput.data, into: &state)
         state.branches = try await branchList
         state.remotes = try await remoteList
+        try await findMatchingBranch(&state)
         state.operation = operation()
         if state.operation != nil { state.incomingName = try await incomingName() }
         if let branch = state.branch {
@@ -64,6 +65,19 @@ public struct Repository: Sendable {
             state.changes[index].added = Self.lineCount(of: root.appending(path: state.changes[index].path))
         }
         return state
+    }
+
+    /// A branch can be on the server without being connected to it, if it was
+    /// pushed from the terminal. The same name is taken to mean the same branch.
+    private func findMatchingBranch(_ state: inout RepositoryState) async throws {
+        guard state.upstream == nil, let name = state.branch, state.head != nil,
+              let online = state.branches.first(where: { $0.isRemote && $0.name == name }) else { return }
+        let upstream = "\(online.remote ?? "")/\(online.name)"
+        let counts = try await git.run("rev-list", "--left-right", "--count", "HEAD...refs/remotes/\(upstream)").line
+            .split(separator: "\t").compactMap { Int($0) }
+        guard counts.count == 2 else { return }
+        state.upstream = upstream
+        (state.ahead, state.behind) = (counts[0], counts[1])
     }
 
     private func parseStatus(_ data: Data, into state: inout RepositoryState) {
@@ -166,7 +180,10 @@ public struct Repository: Sendable {
         var labels: [String: [BranchLabel]] = [:]
         var joined: Set<String> = []
         for branch in state.branches where !branch.isRemote {
-            let online = state.branches.first { $0.isRemote && "\($0.remote ?? "")/\($0.name)" == branch.upstream }
+            let online = state.branches.first { other in
+                guard let remote = other.remote else { return false }
+                return branch.upstream.map { $0 == "\(remote)/\(other.name)" } ?? (other.name == branch.name)
+            }
             let isSame = online?.commit == branch.commit
             if isSame, let online { joined.insert(online.id) }
             labels[branch.commit, default: []].append(
