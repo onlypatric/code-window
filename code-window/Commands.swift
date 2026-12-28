@@ -1,4 +1,5 @@
 import SwiftUI
+import Syntax
 import Workspace
 
 /// File menu: opening, saving and closing.
@@ -297,13 +298,13 @@ struct RunCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Run") {
-            Button("Run Script") { model?.runSelected() }
+            Button("Run File") { model?.runSelected() }
                 .keyboardShortcut("r")
                 .disabled(model?.canRun != true)
             Button("Make Script Executable") {
                 if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
             }
-            .disabled(model?.canRun != true)
+            .disabled(model?.selectedDocument?.language != .shell)
         }
     }
 }

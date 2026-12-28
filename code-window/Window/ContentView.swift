@@ -111,8 +111,8 @@ private struct WindowToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) { ProblemButton(model: model) }
         if model.canRun {
             ToolbarItem(placement: .primaryAction) {
-                Button("Run Script", systemImage: "play") { model.runSelected() }
-                    .help("Run Script (⌘R)")
+                Button("Run File", systemImage: "play") { model.runSelected() }
+                    .help("Run File (⌘R)")
             }
         }
         if model.folder != nil {

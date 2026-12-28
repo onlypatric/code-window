@@ -778,9 +778,11 @@ final class WindowModel {
     // MARK: Running
 
     /// Whether the selected file can be run.
-    var canRun: Bool { selectedDocument?.language == .shell && selectedDocument?.state == .ready }
+    var canRun: Bool {
+        [.shell, .python].contains(selectedDocument?.language) && selectedDocument?.state == .ready
+    }
 
-    /// Saves the selected script and runs it in a terminal, reusing one that
+    /// Saves the selected file and runs it in a terminal, reusing one that
     /// has nothing to do.
     func runSelected() {
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
@@ -788,9 +790,11 @@ final class WindowModel {
             let last = lastTerminalID.flatMap(tab(for:))
             let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
             let directory = idle?.terminal?.directory ?? folder ?? document.url.deletingLastPathComponent()
-            let command = ShellCommand.run(
-                script: document.url, from: directory, firstLine: document.editor?.firstLine ?? "",
-                isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath))
+            let command = document.language == .python
+                ? ShellCommand.python(script: document.url, from: directory, project: folder ?? directory)
+                : ShellCommand.run(
+                    script: document.url, from: directory, firstLine: document.editor?.firstLine ?? "",
+                    isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath))
             if let idle {
                 activate(idle)
                 idle.terminal?.run(command)

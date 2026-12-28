@@ -29,6 +29,33 @@ public enum ShellCommand {
         return String(repeating: "0", count: 3 - digits.count) + digits
     }
 
+    /// The command that runs a Python file, with the virtual environment
+    /// nearest to it, if it's in one of the project's folders.
+    public static func python(script: URL, from directory: URL, project: URL) -> String {
+        var folder = script.deletingLastPathComponent()
+        var interpreter = "python3"
+        search: while true {
+            for name in [".venv", "venv"] {
+                let candidate = folder.appending(path: "\(name)/bin/python", directoryHint: .notDirectory)
+                if FileManager.default.isExecutableFile(atPath: candidate.plainPath) {
+                    interpreter = quote(relative(candidate, to: directory))
+                    break search
+                }
+            }
+            guard folder != project, folder.isInside(project) else { break }
+            folder = folder.deletingLastPathComponent()
+        }
+        return interpreter + " " + quote(relative(script, to: directory))
+    }
+
+    /// A path as typed from a folder: from it if it's inside, or else whole.
+    private static func relative(_ url: URL, to directory: URL) -> String {
+        guard url != directory, url.isInside(directory) else { return url.plainPath }
+        // The "./" also keeps a name like "-x.sh" from looking like an option.
+        let start = directory.plainPath == "/" ? 1 : directory.plainPath.count + 1
+        return "./" + url.plainPath.dropFirst(start)
+    }
+
     /// The command that runs a script.
     ///
     /// An executable script with a `#!` line runs by itself. Otherwise the
@@ -36,13 +63,7 @@ public enum ShellCommand {
     public static func run(
         script: URL, from directory: URL, firstLine: String, isExecutable: Bool
     ) -> String {
-        var path = script.plainPath
-        if script != directory, script.isInside(directory) {
-            // The "./" also keeps a name like "-x.sh" from looking like an option.
-            let start = directory.plainPath == "/" ? 1 : directory.plainPath.count + 1
-            path = "./" + path.dropFirst(start)
-        }
-        let quoted = quote(path)
+        let quoted = quote(relative(script, to: directory))
 
         if firstLine.hasPrefix("#!") {
             if isExecutable { return quoted }

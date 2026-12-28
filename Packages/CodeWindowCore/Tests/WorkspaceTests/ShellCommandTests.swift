@@ -22,6 +22,20 @@ struct ShellCommandTests {
         #expect(run("/other/a.sh") == "sh /other/a.sh")
     }
 
+    @Test func pythonUsesTheNearestEnvironment() throws {
+        let folder = try TemporaryFolder()
+        let project = folder.url
+        let script = project.appending(path: "src/a b.py", directoryHint: .notDirectory)
+        #expect(ShellCommand.python(script: script, from: project, project: project) == "python3 './src/a b.py'")
+
+        let bin = project.appending(path: ".venv/bin", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let python = bin.appending(path: "python", directoryHint: .notDirectory)
+        try Data().write(to: python)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path(percentEncoded: false))
+        #expect(ShellCommand.python(script: script, from: project, project: project) == "./.venv/bin/python './src/a b.py'")
+    }
+
     /// Real shells must read back exactly the word that was quoted.
     @Test(arguments: ["a b", "it's", "$(touch x)", "`id`", "a;b", "é👋", "", "-x", "*", "a\nb", "~", "!x",
                       "\u{1B}[201~\u{3}1\\'"])
