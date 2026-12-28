@@ -8,6 +8,27 @@ struct SearchPanel: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        if let references = model.references {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(verbatim: references.title)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Close", systemImage: "xmark") { model.show(nil) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+                SearchResults(window: window, model: model, results: references.results)
+            }
+        } else {
+            searchPanel
+        }
+    }
+
+    private var searchPanel: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 TextField("Search", text: $model.query.text)
@@ -27,7 +48,7 @@ struct SearchPanel: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            SearchResults(window: window, model: model)
+            SearchResults(window: window, model: model, results: model.results)
         }
         .onAppear { isFocused = true }
         .onChange(of: model.focusRequests) { isFocused = true }
@@ -67,10 +88,11 @@ private struct OptionButton: View {
 private struct SearchResults: View {
     let window: WindowModel
     @Bindable var model: SearchModel
+    let results: TextSearch.Results
 
     var body: some View {
         List {
-            ForEach(model.results.files) { file in
+            ForEach(results.files) { file in
                 DisclosureGroup(isExpanded: isExpanded(file)) {
                     ForEach(file.matches) { match in
                         MatchRow(match: match) { open(file, match) }
@@ -92,7 +114,10 @@ private struct SearchResults: View {
 
     private func open(_ file: TextSearch.FileResult, _ match: TextSearch.Match) {
         guard let folder = window.folder else { return }
-        window.open(folder.appending(path: file.path, directoryHint: .notDirectory), asPreview: true, showing: match.range)
+        // Places outside the folder have full paths.
+        let url = file.path.hasPrefix("/") ? URL(filePath: file.path, directoryHint: .notDirectory)
+            : folder.appending(path: file.path, directoryHint: .notDirectory)
+        window.open(url, asPreview: true, showing: .range(match.range))
     }
 }
 

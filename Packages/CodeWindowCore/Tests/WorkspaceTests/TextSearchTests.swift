@@ -53,4 +53,13 @@ struct TextSearchTests {
         let match = results.files[0].matches[0]
         #expect(match.preview.count < 250 && match.preview.hasPrefix("…") && match.preview[match.previewRange] == "needle")
     }
+
+    @Test func placesBecomeResults() async throws {
+        try folder.addFile("a.js", "one\n  two()\n")
+        let results = await TextSearch.results(
+            for: ["a.js": [.init(line: 1, column: 2, endLine: 1, endColumn: 5), .init(line: 9, column: 0, endLine: 9, endColumn: 1)]], in: folder.url)
+        #expect(results.count == 1)
+        let match = results.files[0].matches[0]
+        #expect(match.line == 2 && match.preview == "two()" && match.preview[match.previewRange] == "two")
+    }
 }

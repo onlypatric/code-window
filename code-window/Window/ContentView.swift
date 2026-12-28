@@ -65,6 +65,12 @@ private struct WindowToolbar: ToolbarContent {
     @Bindable var model: WindowModel
 
     var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button("Back", systemImage: "chevron.left") { model.goBack() }
+                .disabled(model.history.back.isEmpty)
+            Button("Forward", systemImage: "chevron.right") { model.goForward() }
+                .disabled(model.history.forward.isEmpty)
+        }
         if model.folder != nil, !model.isTrusted {
             ToolbarItem(placement: .primaryAction) {
                 Button("Trust Folder", systemImage: "lock.shield") { model.isAskingForTrust = true }
@@ -139,6 +145,7 @@ private struct WindowDialogs: ViewModifier {
             } message: { message in
                 Text(verbatim: message)
             }
+            .modifier(RenameAlert(model: model))
             .dismissalConfirmationDialog(
                 model.hasUnsavedChanges ? "Close without saving?" : "Close and stop running commands?",
                 shouldPresent: model.hasUnsavedChanges || model.hasRunningCommands
@@ -155,6 +162,24 @@ private struct WindowDialogs: ViewModifier {
 
     private func isPresented<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
         Binding { value.wrappedValue != nil } set: { if !$0 { value.wrappedValue = nil } }
+    }
+}
+
+private struct RenameAlert: ViewModifier {
+    @Bindable var model: WindowModel
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Rename “\(model.renameRequest?.name ?? "")”",
+            isPresented: Binding { model.renameRequest != nil } set: { if !$0 { model.renameRequest = nil } },
+            presenting: model.renameRequest
+        ) { request in
+            TextField("Name", text: $name)
+            Button("Rename") { model.rename(request, to: name.trimmingCharacters(in: .whitespaces)) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onChange(of: model.renameRequest?.id) { name = model.renameRequest?.name ?? "" }
     }
 }
 

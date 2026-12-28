@@ -103,7 +103,14 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Toggle comment | ⌘/ |
 | Select next occurrence | ⌘D |
 | Go to definition | ⌃⌘J, or ⌘-click |
+| Find references | ⌃⌘R |
+| Go back / forward | ⌃- / ⌃⇧- |
+| Go to symbol in file | ⇧⌘J |
+| Go to line | ⌘L |
+| Show completions | ⌃Space |
+| Quick fix | ⌘. |
 | Rename symbol | ⌃⌘E |
+| Format file | ⌥⇧F |
 | Run | ⌘R |
 | Commit | ⌘Return, in the commit message field |
 

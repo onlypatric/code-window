@@ -17,6 +17,18 @@ final class SearchModel {
     /// Files whose matches are folded away.
     var collapsed: Set<String> = []
 
+    /// Places something else found, shown instead of search results.
+    struct References: Equatable {
+        var title: String
+        var results: TextSearch.Results
+    }
+    private(set) var references: References?
+
+    func show(_ references: References?) {
+        self.references = references
+        collapsed = []
+    }
+
     /// Everything that should start a new search when it changes.
     struct Trigger: Equatable {
         let query: TextSearch.Query

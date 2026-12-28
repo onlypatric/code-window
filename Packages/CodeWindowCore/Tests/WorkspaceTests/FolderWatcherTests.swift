@@ -18,7 +18,10 @@ struct FolderWatcherTests {
         let source = folder.url.appending(path: "src", directoryHint: .notDirectory)
         while let changes = await iterator.next() {
             #expect(!changes.folders.contains { $0.contains("node_modules") })
-            if changes.affects(source) { return }
+            if changes.affects(source) {
+                #expect(changes.files[source.plainPath + "/new.js"] == .created)
+                return
+            }
         }
         Issue.record("The change in src was never reported")
     }

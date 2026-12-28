@@ -106,3 +106,22 @@ With the Git tab open on a small repository, the app used 128 MB.
 
 Searching 8,000 files (94 MB on disk) for a rare word took 0.23 s, and 0.04 s for a common one,
 which stops at 2,000 matches. Release build.
+
+Language tools in milestone 4, Release build, on two large open source projects. Times
+are from asking to the answer being shown, or received for symbols and completion.
+
+| Measure | VS Code's source (5.9 million lines) | Django (564,000 lines) |
+| --- | --- | --- |
+| Open a file until it's checked | 2.1 s | 0.25 s |
+| Go to definition | Under 0.1 s | Under 0.1 s |
+| Find references | 0.3 s, 244 places | 0.1 to 0.2 s, 39 places |
+| Find a symbol in the project | 0.5 s | 0.1 s |
+| Completion | 0.01 s | Not measured |
+| Key press, average and slowest | 5 ms, 18 ms | 5 ms, 12 ms |
+| App memory | 256 to 289 MB | 253 to 286 MB |
+| Server memory | TypeScript 3.7 to 4.6 GB | ty 108 MB, Ruff 24 MB |
+
+The app's memory includes a second window with a small project. TypeScript loads the
+whole project, so its memory grows with the project. It's freed when the window closes, or five minutes
+after the last file that needs it does.
+VS Code itself hasn't been measured on these projects.

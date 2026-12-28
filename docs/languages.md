@@ -27,44 +27,57 @@ memory than the editor itself.
   command-line check, not a running server, so measure again in the app.
   Pyrefly is the fallback, and uses the same protocol.
 
-### To check before building
-
-- The exact command that starts TypeScript 7's server. The preview used
-  `tsgo --lsp --stdio`; the stable package renamed the program to `tsc`, and the
-  matching option wasn't confirmed.
-- What to do in projects that pin TypeScript 6 or older, whose `tsc` has no such
-  server. Plan: use a separate copy of TypeScript 7 for the editor and say so,
-  since its errors may differ from the project's own build.
-
 ### Installing tools
 
-On the development Mac (28 December 2026), Node 24 is present through nvm and
-Python 3.12 is installed. Every other tool in the table was missing. The app has
-to handle that well:
+The first time a file needs a server that isn't there, the tab bar shows an
+**Install** button. Nothing is downloaded without a click, and highlighting and
+editing never wait for it.
 
-- Use the project's own copy first, then one on the `PATH`.
-- If neither exists, show one message with an Install button and the exact
-  command. Nothing is installed without a click.
-- Highlighting and editing never wait for any of this.
+Everything goes into `~/Library/Application Support/CodeWindow/tools`, so nothing is
+installed globally and no project is changed. Delete the folder to start over.
+
+| Tools | Installed with | Found first in |
+| --- | --- | --- |
+| TypeScript 7 | npm | The project's `node_modules`, if it's version 7 |
+| HTML, CSS and JSON servers | npm | The app's folder only |
+| ty, Ruff | pip, in an environment of their own | The project's `.venv` or `venv` |
+
+A project on TypeScript 6 or older gets the app's version 7, whose errors can differ
+from the project's own build.
 
 ## Language server client
 
-- JSON-RPC over standard input and output, with messages handled off the main
-  actor.
-- A server starts when the first file of its language opens, and stops a few
-  minutes after the last one closes.
-- Several servers can serve one file. Python uses ty and Ruff together, and
-  results are merged.
-- Edits are sent as ranges after a short pause. Completion requests send pending
-  edits first, and outdated requests are cancelled.
-- Positions count UTF-16 units by default in the protocol, which matches
-  `NSString`.
-- A crashed server restarts up to three times, then the app shows an error with
-  its log.
+`LanguageClient` speaks JSON-RPC over standard input and output, off the main
+actor. `CodeIntelligence` in the app has one set of servers per window. They only
+start in trusted folders.
 
-First version: diagnostics, completion, hover, definition, references, rename,
-formatting, code actions, document symbols. Later: signature help, inlay hints,
-semantic colors.
+Working: errors, completion with automatic imports, hover, definition, references,
+rename, formatting, quick fixes, and symbols of a file or the whole project.
+Later: signature help, inlay hints, semantic colors.
+
+- Several servers can serve one file. Python uses ty and Ruff together, and the
+  results are merged.
+- Edits are sent as ranges. Questions send pending edits first, and outdated ones
+  are cancelled.
+- A crashed server restarts up to three times. After that the tab bar offers it.
+- Changes made outside the app, such as switching branches, are passed on.
+- Rename never touches `node_modules` or files outside the folder.
+
+### Things to know before changing it
+
+1. **TypeScript 7** is started as `tsc --lsp --stdio`, using the program inside
+   `@typescript/typescript-darwin-arm64` so Node isn't needed.
+2. **Answer settings requests with `{}`**, never `null`. The CSS server crashes on it.
+3. **The web servers only complete if snippets are supported.** `Snippet` turns
+   them into plain text.
+4. **`useAliasesForRenames` is off.** Otherwise renaming an import only gives it another
+   name in that file.
+5. **TypeScript 7 only offers fixes for missing imports so far.** The app makes the
+   spelling fix itself, from "Did you mean" in the message.
+6. **ty checks code without type hints too**, and can report a lot in older
+   projects. `[tool.ty.rules]` in `pyproject.toml` turns rules off.
+7. **TypeScript's memory is what it needs.** Go's `GOGC` and `GOMEMLIMIT` saved less than
+   5% on VS Code's source and made it slower, so they aren't set.
 
 ## Web
 

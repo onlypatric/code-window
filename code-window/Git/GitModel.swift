@@ -72,16 +72,19 @@ final class GitModel: Identifiable {
     /// What to do again once Git knows the person's name.
     @ObservationIgnored private var afterPerson: (() -> Void)?
 
-    init(folder: URL) {
+    @ObservationIgnored private let loadedEnvironment: Task<[String: String], Never>
+
+    init(folder: URL, environment: Task<[String: String], Never>) {
         self.folder = folder
+        loadedEnvironment = environment
     }
 
     // MARK: Following the repository
 
     func start() {
         guard watchTask == nil else { return }
-        watchTask = Task { [weak self, folder] in
-            let environment = await ShellEnvironment.load(in: folder)
+        watchTask = Task { [weak self, loadedEnvironment] in
+            let environment = await loadedEnvironment.value
             guard let self, !Task.isCancelled else { return }
             self.environment = environment
             await findRepository()
@@ -535,6 +538,7 @@ final class GitModel: Identifiable {
     /// Made-up contents for previews.
     init(sample: RepositoryState, undo: UndoStep? = nil) {
         folder = URL(filePath: "/")
+        loadedEnvironment = Task { [:] }
         state = sample
         phase = .ready
         self.undo = undo

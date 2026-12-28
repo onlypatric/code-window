@@ -48,6 +48,9 @@
           "product-name": "GitClient",
           "build-phase": { "build-phase": "frameworks" },
         }, {
+          "product-name": "LanguageClient",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "Syntax",
           "build-phase": { "build-phase": "frameworks" },
         }, {

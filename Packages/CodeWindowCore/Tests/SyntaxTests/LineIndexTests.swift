@@ -9,6 +9,13 @@ struct LineIndexTests {
         #expect([0, 2, 3, 4, 6].map(index.line(at:)) == [0, 0, 1, 2, 2])
     }
 
+    @Test func placesPastTheEndAreCut() {
+        let index = LineIndex("ab\ncd")
+        #expect(index.location(line: 1, column: 1, length: 5) == 4)
+        #expect(index.location(line: 0, column: 9, length: 5) == 2)
+        #expect(index.location(line: 7, column: 0, length: 5) == 5)
+    }
+
     @Test func editsMatchStartingOver() {
         let text = NSMutableString(string: "one\ntwo\n\nthree\r\nfour")
         var index = LineIndex(text as String)

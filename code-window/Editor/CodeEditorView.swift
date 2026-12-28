@@ -106,6 +106,13 @@ final class GutterView: NSView {
         let visible = textView.visibleRect
         let currentLine = editor.lines.line(at: textView.selectedRange().location)
 
+        // The worst problem of each line gets a dot.
+        var severities: [Int: Problem.Severity] = [:]
+        for problem in editor.document?.problems ?? [] where problem.severity != .hint {
+            let line = editor.lines.line(at: problem.range.location)
+            if severities[line] != .error { severities[line] = problem.severity }
+        }
+
         func draw(line: Int, in frame: NSRect) {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: Self.font,
@@ -113,9 +120,14 @@ final class GutterView: NSView {
             ]
             let number = String(line + 1) as NSString
             let size = number.size(withAttributes: attributes)
+            let severity = severities[line]
             let y = convert(NSPoint(x: 0, y: frame.midY + textView.textContainerOrigin.y), from: textView).y
             number.draw(at: NSPoint(x: bounds.width - Self.padding - size.width, y: y - size.height / 2),
                         withAttributes: attributes)
+            if let severity {
+                (severity == .error ? NSColor.systemRed : .systemYellow).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 3, y: y - 2.5, width: 5, height: 5)).fill()
+            }
         }
 
         let start = manager.textLayoutFragment(for: NSPoint(x: 0, y: max(0, visible.minY)))?.rangeInElement.location

@@ -62,7 +62,8 @@ Deleting always goes to the Trash, never a permanent delete.
 | Search in the whole folder, respecting `.gitignore`, with case, whole word and regular expression options | P1 |
 | Command palette | P2 |
 | Replace in the whole folder, with a preview | P2 |
-| Go to line, go to symbol | P2 |
+| Go to line, go to symbol in the file or project | P1 |
+| Go back and forward through visited places | P1 |
 
 ## Terminal
 

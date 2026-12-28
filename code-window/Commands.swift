@@ -23,12 +23,12 @@ struct FileCommands: Commands {
             }
             .keyboardShortcut("o")
 
-            Button("Open Quickly…") { model?.isOpenQuicklyVisible.toggle() }
+            Button("Open Quickly…") { model?.openQuickly(with: "") }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
 
             // The shortcut people know from VS Code.
-            Button("Go to File…") { model?.isOpenQuicklyVisible.toggle() }
+            Button("Go to File…") { model?.openQuickly(with: "") }
                 .keyboardShortcut("p")
                 .disabled(model?.folder == nil)
         }
@@ -83,6 +83,18 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
 
+            Button("Show Completions") { model?.selectedDocument?.editor?.completions.show() }
+                .keyboardShortcut(.space, modifiers: .control)
+                .disabled(model?.canAskAboutCode != true)
+            Button("Quick Fix…") { model?.showFixes() }
+                .keyboardShortcut(".")
+                .disabled(model?.canAskAboutCode != true)
+            Button("Rename Symbol…") { model?.askToRename() }
+                .keyboardShortcut("e", modifiers: [.control, .command])
+                .disabled(model?.canAskAboutCode != true)
+            Button("Format File") { model?.formatFile() }
+                .keyboardShortcut("f", modifiers: [.option, .shift])
+                .disabled(model?.canAskAboutCode != true)
             Button("Toggle Comment") { model?.selectedDocument?.editor?.textView.toggleComment() }
                 .keyboardShortcut("/")
                 .disabled(model?.selectedDocument?.state != .ready)
@@ -153,6 +165,39 @@ struct ViewCommands: Commands {
             .disabled(model == nil)
 
             Divider()
+        }
+    }
+}
+
+/// Go menu: finding the right line.
+struct GoCommands: Commands {
+    @FocusedValue(WindowModel.self) private var model
+
+    var body: some Commands {
+        CommandMenu("Go") {
+            Button("Back") { model?.goBack() }
+                .keyboardShortcut("-", modifiers: .control)
+                .disabled(model?.history.back.isEmpty != false)
+            Button("Forward") { model?.goForward() }
+                .keyboardShortcut("-", modifiers: [.control, .shift])
+                .disabled(model?.history.forward.isEmpty != false)
+            Divider()
+            Button("Go to Definition") { model?.goToDefinition() }
+                .keyboardShortcut("j", modifiers: [.control, .command])
+                .disabled(model?.canAskAboutCode != true)
+            Button("Find References") { model?.findReferences() }
+                .keyboardShortcut("r", modifiers: [.control, .command])
+                .disabled(model?.canAskAboutCode != true)
+            Divider()
+            Button("Go to Symbol…") { model?.openQuickly(with: "@") }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+                .disabled(model?.selectedDocument == nil)
+            Button("Go to Line…") { model?.openQuickly(with: ":") }
+                .keyboardShortcut("l")
+                .disabled(model?.selectedDocument == nil)
+            Divider()
+            Button("Restart Language Tools") { model?.intelligence?.restart() }
+                .disabled(model?.intelligence == nil)
         }
     }
 }

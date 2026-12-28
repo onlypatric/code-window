@@ -111,6 +111,42 @@ public enum TextSearch {
         return results
     }
 
+    /// A place found by something else, such as a language server. Lines and
+    /// columns count from 0.
+    public struct Place: Sendable, Hashable {
+        public var line: Int, column: Int, endLine: Int, endColumn: Int
+        public init(line: Int, column: Int, endLine: Int, endColumn: Int) {
+            self.line = line
+            self.column = column
+            self.endLine = endLine
+            self.endColumn = endColumn
+        }
+    }
+
+    /// Shows places in files the same way as search results.
+    @concurrent
+    public static func results(
+        for places: [String: [Place]], in root: URL, openTexts: [String: String] = [:]
+    ) async -> Results {
+        var results = Results()
+        let searcher = Searcher(expression: NSRegularExpression(), limit: 0)
+        for (path, places) in places.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
+            let url = path.hasPrefix("/") ? URL(filePath: path) : root.appending(path: path, directoryHint: .notDirectory)
+            guard let text = openTexts[path] ?? read(url) else { continue }
+            let string = text as NSString
+            var starts = [0]
+            for (index, unit) in text.utf16.enumerated() where unit == 10 { starts.append(index + 1) }
+            let matches = Set(places).sorted { ($0.line, $0.column) < ($1.line, $1.column) }.compactMap { place -> Match? in
+                guard place.line < starts.count, place.endLine < starts.count else { return nil }
+                let start = min(starts[place.line] + place.column, string.length)
+                let end = min(max(start, starts[place.endLine] + place.endColumn), string.length)
+                return searcher.match(NSRange(location: start, length: end - start), line: place.line + 1, in: string)
+            }
+            if !matches.isEmpty { results.files.append(FileResult(path: path, matches: matches)) }
+        }
+        return results
+    }
+
     /// The text of a file, or nil if it's too big or not text.
     private static func read(_ url: URL) -> String? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
@@ -147,7 +183,7 @@ public enum TextSearch {
 
         /// Cuts a readable piece out of the line, starting a little before
         /// the match if it's far to the right.
-        private func match(_ range: NSRange, line: Int, in string: NSString) -> Match {
+        func match(_ range: NSRange, line: Int, in string: NSString) -> Match {
             var lineRange = string.lineRange(for: NSRange(location: range.location, length: 0))
             while lineRange.length > 0, [10, 13].contains(string.character(at: NSMaxRange(lineRange) - 1)) { lineRange.length -= 1 }
             var start = lineRange.location

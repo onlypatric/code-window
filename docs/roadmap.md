@@ -59,12 +59,15 @@ See the [design](git.md).
 
 ## 4. Language intelligence
 
-- [ ] Finding tools and the shell environment
-- [ ] Language server client
-- [ ] TypeScript, JavaScript and React
-- [ ] Python with ty and Ruff, and choosing the environment
-- [ ] HTML, CSS and JSON
-- [ ] Problems list
+- [x] Finding tools and the shell environment
+- [x] Language server client
+- [x] TypeScript, JavaScript and React
+- [x] Python with ty and Ruff
+- [ ] Choosing the Python environment
+- [x] HTML, CSS and JSON
+- [x] Problems list
+- [x] Go to definition, references, symbols and lines, with Back and Forward
+- [ ] Parameter hints while typing a call
 - [ ] `package.json` scripts and Run File for Python
 
 **Done when** it can replace VS Code for a normal day of web or Python work.

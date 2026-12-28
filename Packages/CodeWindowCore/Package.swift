@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "Workspace", targets: ["Workspace"]),
         .library(name: "Syntax", targets: ["Syntax"]),
         .library(name: "GitClient", targets: ["GitClient"]),
+        .library(name: "LanguageClient", targets: ["LanguageClient"]),
     ],
     dependencies: [
         .package(url: treeSitter + "swift-tree-sitter", exact: "0.10.0"),
@@ -30,6 +31,8 @@ let package = Package(
     targets: [
         .target(name: "Workspace"),
         .target(name: "GitClient"),
+        .target(name: "LanguageClient"),
+        .testTarget(name: "LanguageClientTests", dependencies: ["LanguageClient"]),
         .testTarget(name: "GitClientTests", dependencies: ["GitClient"]),
         .testTarget(name: "WorkspaceTests", dependencies: ["Workspace"]),
         .target(

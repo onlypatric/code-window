@@ -7,7 +7,8 @@ personal project, for one user.
 
 > **Status: early.** It can open a folder, browse and manage its files, and edit
 > them in tabs with highlighting, next to terminals, and a Git tab with a
-> graph. Language tools don't exist yet, and `docs/` describes them as plans. The
+> graph. Completion, errors, go to definition and rename work for web languages and
+> Python. Live preview and debugging are still plans. The
 > [roadmap](docs/roadmap.md) tracks progress.
 
 ## What it will do

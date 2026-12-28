@@ -1,4 +1,5 @@
 import AppKit
+import LanguageClient
 import Syntax
 
 /// The editor for one document: the text view, the line numbers and the
@@ -9,7 +10,13 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     let textView: CodeTextView
     private(set) var lines: LineIndex
 
-    private weak var document: Document?
+    private(set) weak var document: Document?
+    /// Small enough for highlighting and language servers.
+    var isHighlightable = false
+    /// Goes up with every edit.
+    private(set) var revision = 0
+    private(set) lazy var completions = CompletionController(editor: self)
+    private(set) lazy var hover = HoverController(editor: self)
     private var highlighter: Highlighter?
     private var startTask: Task<Void, Never>?
     private var highlightTask: Task<Void, Never>?
@@ -37,9 +44,13 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.typingAttributes = CodeTextView.attributes(font: EditorSettings.shared.font)
         textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.delegate = self
+        textView.editor = self
         storage.delegate = self
         view.gutter.editor = self
-        view.onScroll = { [weak self] in self?.setNeedsHighlighting() }
+        view.onScroll = { [weak self] in
+            self?.setNeedsHighlighting()
+            self?.closePanels()
+        }
         view.onLayout = { [weak self] in self?.reveal() }
         view.updateGutterWidth(lineCount: lines.count)
         view.makeRoom(forColumns: Self.longestLine(in: text))
@@ -115,6 +126,90 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.setSelectedRange(NSRange(location: min(selection.location, storage.length), length: 0))
     }
 
+    func closePanels() {
+        completions.hide()
+        hover.hide()
+    }
+
+    // MARK: Places
+
+    func position(_ location: Int) -> Position {
+        let line = lines.line(at: location)
+        return Position(line: line, character: location - lines.start(ofLine: line))
+    }
+
+    func location(_ position: Position) -> Int {
+        lines.location(line: position.line, column: position.character, length: storage.length)
+    }
+
+    func range(_ range: PositionRange) -> NSRange {
+        let start = location(range.start)
+        return NSRange(location: start, length: max(0, location(range.end) - start))
+    }
+
+    /// The name at a position, or an empty text.
+    func name(at position: Position) -> String {
+        let text = textView.string as NSString, location = location(position)
+        func isPart(_ index: Int) -> Bool {
+            guard index >= 0, index < text.length, let scalar = Unicode.Scalar(text.character(at: index)) else { return false }
+            return scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) || scalar == "_" || scalar == "$"
+        }
+        var start = location, end = location
+        while isPart(start - 1) { start -= 1 }
+        while isPart(end) { end += 1 }
+        return text.substring(with: NSRange(location: start, length: end - start))
+    }
+
+    // MARK: Edits made by commands
+
+    /// Replaces some text as one step for undo.
+    func replace(_ range: NSRange, with text: String, cursor: Int) {
+        guard textView.shouldChangeText(in: range, replacementString: text) else { return }
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: textView.typingAttributes))
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: range.location + cursor, length: 0))
+    }
+
+    /// Makes several edits, which all refer to the text as it is now, as one
+    /// step for undo. The cursor stays beside the same text.
+    func apply(_ edits: [Edit]) {
+        let changes = edits.enumerated().map { (range: range($1.range), text: $1.newText, index: $0) }
+            .filter { $0.range.length > 0 || !$0.text.isEmpty }
+            .sorted { ($0.range.location, $0.index) < ($1.range.location, $1.index) }
+        guard !changes.isEmpty, textView.shouldChangeText(
+            inRanges: changes.map { NSValue(range: $0.range) }, replacementStrings: changes.map(\.text)) else { return }
+        var cursor = textView.selectedRange().location
+        for change in changes where NSMaxRange(change.range) <= textView.selectedRange().location {
+            cursor += change.text.utf16.count - change.range.length
+        }
+        storage.beginEditing()
+        for change in changes.reversed() {
+            storage.replaceCharacters(in: change.range, with: NSAttributedString(string: change.text, attributes: textView.typingAttributes))
+        }
+        storage.endEditing()
+        textView.didChangeText()
+        textView.setSelectedRange(NSRange(location: min(max(0, cursor), storage.length), length: 0))
+    }
+
+    // MARK: Problems
+
+    func problemsDidChange() {
+        textView.needsDisplay = true
+        view.gutter.needsDisplay = true
+    }
+
+    /// Keeps problems beside their text until the servers answer again.
+    private func moveProblems(for edit: TextEdit) {
+        guard let document, !document.problems.isEmpty else { return }
+        let end = NSMaxRange(edit.range), delta = edit.replacement.utf16.count - edit.range.length
+        for index in document.problems.indices {
+            var range = document.problems[index].range
+            if range.location >= end { range.location += delta }
+            else if NSMaxRange(range) > edit.range.location { range.length = max(0, range.length + delta) }
+            document.problems[index].range = range
+        }
+    }
+
     // MARK: Delegates
 
     func undoManager(for view: NSTextView) -> UndoManager? { document?.undoManager }
@@ -138,6 +233,14 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         let edit = TextEdit(
             range: NSRange(location: editedRange.location, length: editedRange.length - delta),
             replacement: (textStorage.string as NSString).substring(with: editedRange))
+        // Servers need the places from before the edit.
+        if let document, let intelligence = document.intelligence {
+            let end = NSMaxRange(edit.range)
+            intelligence.didEdit(document, Edit(range: PositionRange(start: position(edit.range.location), end: position(end)), newText: edit.replacement))
+        }
+        revision += 1
+        moveProblems(for: edit)
+        hover.hide()
         let lineCount = lines.count
         lines.apply(edit)
         if lines.count != lineCount { view.updateGutterWidth(lineCount: lines.count) }

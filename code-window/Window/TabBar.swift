@@ -1,3 +1,4 @@
+import LanguageClient
 import SwiftUI
 import Syntax
 
@@ -165,12 +166,36 @@ private struct TabItem: View {
     }
 }
 
+/// Whether the language tools for a file are missing, starting or broken.
+private struct ToolStatus: View {
+    let document: Document
+
+    var body: some View {
+        if let tools = document.intelligence, let (kinds, _) = ServerKind.servers(forFile: document.name) {
+            if tools.isInstalling {
+                ProgressView().controlSize(.mini)
+                Text("Installing…")
+            } else if !tools.missing.isDisjoint(with: kinds) {
+                Button("Install \(kinds[0].displayName) Tools") { tools.install() }
+                    .buttonStyle(.link)
+                    .help(Text(verbatim: tools.failure ?? ""))
+            } else if !tools.loading.isDisjoint(with: kinds) {
+                ProgressView().controlSize(.mini)
+            } else if tools.failure != nil {
+                Button("Restart Language Tools") { tools.restart() }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+}
+
 /// On its own, because it changes with every key press.
 private struct CursorPosition: View {
     let document: Document
 
     var body: some View {
         HStack(spacing: 10) {
+            ToolStatus(document: document)
             Text("Line \(document.cursor.line), Column \(document.cursor.column)")
                 .monospacedDigit()
             if let language = document.language { Text(verbatim: language.displayName) }

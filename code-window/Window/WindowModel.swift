@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import LanguageClient
 import SwiftUI
 import Syntax
 import Workspace
@@ -55,6 +56,13 @@ final class WindowModel {
     var sidebarSection = SidebarSection.files
     var columnVisibility = NavigationSplitViewVisibility.automatic
     var isOpenQuicklyVisible = false
+    /// What Open Quickly starts with, such as `:` for a line.
+    @ObservationIgnored private(set) var openQuicklyText = ""
+
+    func openQuickly(with text: String) {
+        openQuicklyText = text
+        isOpenQuicklyVisible = true
+    }
     /// A failure to show in an alert.
     var errorMessage: String?
 
@@ -124,6 +132,7 @@ final class WindowModel {
             await root.refresh(after: change)
             git?.refresh()
             search.filesDidChange()
+            intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
             }
@@ -136,6 +145,8 @@ final class WindowModel {
         for session in tabs.compactMap(\.terminal) { session.terminate() }
         git?.stop()
         git = nil
+        intelligence?.stop()
+        intelligence = nil
         tabs = []
         selectedID = nil
         previewID = nil
@@ -168,12 +179,19 @@ final class WindowModel {
 
     // MARK: Git
 
+    /// Runs the language servers, once the folder is trusted.
+    private(set) var intelligence: CodeIntelligence?
     /// Follows the folder's repository, once the folder is trusted.
     private(set) var git: GitModel?
 
     private func startGit() {
         guard git == nil, let folder else { return }
-        let model = GitModel(folder: folder)
+        let environment = Task { await ShellEnvironment.load(in: folder) }
+        let intelligence = CodeIntelligence(folder: folder, environment: environment)
+        self.intelligence = intelligence
+        for document in documents where document.state == .ready { intelligence.didOpen(document) }
+
+        let model = GitModel(folder: folder, environment: environment)
         model.runInTerminal = { [weak self] in self?.newTerminal(running: $0) }
         model.saveOpenFiles = { [weak self] in self?.saveAll() ?? true }
         git = model
@@ -216,9 +234,10 @@ final class WindowModel {
     /// one, unless it's edited or opened for real first.
     ///
     /// - Parameter showing: Text to select and scroll to.
-    func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false, showing range: NSRange? = nil) {
+    func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false, showing place: Document.Place? = nil) {
+        if !isMovingInHistory, place != nil || !asPreview { history.willJump(from: currentPlace) }
         if let existing = tabs.first(where: { $0.document?.url == url }) {
-            if let range { existing.document?.show(range) }
+            if let place { existing.document?.show(place) }
             if asPreview {
                 select(existing)
             } else {
@@ -228,7 +247,8 @@ final class WindowModel {
             return
         }
         let document = Document(url: url, mayBeNew: mayBeNew)
-        if let range { document.show(range) }
+        document.window = self
+        if let place { document.show(place) }
         // An edited preview becomes a normal tab.
         document.onEdit = { [weak self, weak document] in
             if let self, let document, previewID == document.id { previewID = nil }
@@ -236,6 +256,10 @@ final class WindowModel {
         let tab = Tab.file(document)
         if asPreview {
             if let index = tabs.firstIndex(where: { $0.id == previewID }), tabs[index].document?.isDirty != true {
+                if let old = tabs[index].document {
+                    old.editor?.closePanels()
+                    intelligence?.didClose(old)
+                }
                 tabs[index] = tab
             } else {
                 insertAfterSelected(tab)
@@ -284,7 +308,9 @@ final class WindowModel {
     func select(_ tab: Tab) {
         selectedID = tab.id
         switch tab {
-        case .file: lastFileID = tab.id
+        case .file(let document):
+            lastFileID = tab.id
+            intelligence?.didShow(document)
         case .terminal: lastTerminalID = tab.id
         case .git: break
         }
@@ -340,6 +366,10 @@ final class WindowModel {
     func close(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.terminal?.terminate()
+        if let document = tab.document {
+            document.editor?.closePanels()
+            intelligence?.didClose(document)
+        }
         tabs.remove(at: index)
         guard selectedID == tab.id else { return }
         if tabs.isEmpty {
@@ -347,6 +377,169 @@ final class WindowModel {
             explorerSelection = nil
         } else {
             activate(tabs[min(index, tabs.count - 1)])
+        }
+    }
+
+    // MARK: Jumping
+
+    private(set) var history = JumpHistory()
+    @ObservationIgnored private var isMovingInHistory = false
+
+    private var currentPlace: JumpHistory.Place? {
+        guard let document = selectedDocument, let editor = document.editor else { return nil }
+        return .init(url: document.url, location: editor.textView.selectedRange().location)
+    }
+
+    func goBack() { move { $0.goBack(from: $1) } }
+    func goForward() { move { $0.goForward(from: $1) } }
+
+    private func move(_ step: (inout JumpHistory, JumpHistory.Place?) -> JumpHistory.Place?) {
+        guard let place = step(&history, currentPlace) else { return }
+        isMovingInHistory = true
+        open(place.url, asPreview: true, showing: .range(NSRange(location: place.location, length: 0)))
+        isMovingInHistory = false
+        selected.map(activate)
+    }
+
+    func go(to location: Location) {
+        // Reading a definition shouldn't fill the window with tabs.
+        open(location.url, asPreview: true, showing: .lines(location.range))
+        selected.map(activate)
+    }
+
+    /// The selected file with its cursor, if a language server knows it.
+    private var question: (document: Document, editor: CodeEditor, position: Position)? {
+        guard let document = selectedDocument, let editor = document.editor, document.intelligence?.canAnswer(document) == true else { return nil }
+        return (document, editor, editor.position(editor.textView.selectedRange().location))
+    }
+
+    var canAskAboutCode: Bool { selectedDocument.map { intelligence?.canAnswer($0) == true } ?? false }
+
+    /// Goes to where a name is defined. If the cursor is already there, or
+    /// there are several places, it lists them all.
+    func goToDefinition() {
+        guard let (document, editor, position) = question else { return NSSound.beep() }
+        Task {
+            let found = await intelligence?.definition(document, at: position) ?? []
+            let others = found.filter { !($0.url == document.url && $0.range.contains(position)) }
+            // Several in one file belong together, such as overloads, or a type and a value.
+            if let first = others.first, others.allSatisfy({ $0.url == first.url }) { go(to: first) }
+            else if found.isEmpty { NSSound.beep() }
+            else if others.isEmpty { findReferences() }
+            else { await list(others, title: String(localized: "Definitions of \(editor.name(at: position))")) }
+        }
+    }
+
+    func findReferences() {
+        guard let (document, editor, position) = question else { return NSSound.beep() }
+        let name = editor.name(at: position)
+        Task {
+            let found = await intelligence?.references(document, at: position) ?? []
+            if found.isEmpty { return NSSound.beep() }
+            await list(found, title: String(localized: "References to \(name)"))
+        }
+    }
+
+    /// Shows places in the sidebar, like search results.
+    private func list(_ locations: [Location], title: String) async {
+        guard let folder else { return }
+        var places: [String: [TextSearch.Place]] = [:]
+        for location in locations {
+            let path = location.url.plainPath
+            let key = location.url.isInside(folder) ? String(path.dropFirst(folder.plainPath.count + 1)) : path
+            places[key, default: []].append(.init(
+                line: location.range.start.line, column: location.range.start.character,
+                endLine: location.range.end.line, endColumn: location.range.end.character))
+        }
+        let results = await TextSearch.results(for: places, in: folder, openTexts: unsavedTexts)
+        search.show(.init(title: title, results: results))
+        show(.search)
+    }
+
+    // MARK: Changing code
+
+    /// The name being changed, while asking for the new one.
+    struct RenameRequest: Identifiable {
+        let id = UUID()
+        let document: Document
+        let position: Position
+        let name: String
+    }
+    var renameRequest: RenameRequest?
+
+    func askToRename() {
+        guard let (document, editor, position) = question else { return NSSound.beep() }
+        let name = editor.name(at: position)
+        if name.isEmpty { return NSSound.beep() }
+        renameRequest = RenameRequest(document: document, position: position, name: name)
+    }
+
+    func rename(_ request: RenameRequest, to name: String) {
+        guard !name.isEmpty, name != request.name else { return }
+        Task {
+            do {
+                if let edit = try await intelligence?.rename(request.document, at: request.position, to: name) { try apply(edit) }
+            } catch ServerError.refused(_, let message) {
+                errorMessage = message
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Makes changes in several files. Open ones change in their tabs, so they
+    /// can be undone there; others change on disk.
+    func apply(_ edit: WorkspaceEdit) throws {
+        guard let folder else { return }
+        // Never touch packages or files of other projects.
+        if let outside = edit.edits.keys.first(where: { !$0.isInside(folder) || $0.pathComponents.contains("node_modules") }) {
+            errorMessage = String(localized: "Can’t change \(outside.lastPathComponent)")
+            return
+        }
+        for (url, edits) in edit.edits {
+            if let document = documents.first(where: { $0.url == url }), let editor = document.editor {
+                let wasClean = !document.isDirty
+                editor.apply(edits)
+                // Files that had no unsaved changes shouldn't have any now.
+                if wasClean, edit.edits.count > 1 { save(document) }
+            } else {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                try Data(Edit.apply(edits, to: text).utf8).write(to: url)
+            }
+        }
+    }
+
+    /// A menu with ways to fix the problems at the cursor.
+    func showFixes() {
+        guard let (document, editor, _) = question else { return NSSound.beep() }
+        let selection = editor.textView.selectedRange(), line = (editor.textView.string as NSString).lineRange(for: selection)
+        func touches(_ range: NSRange) -> Bool { range.location <= NSMaxRange(selection) && NSMaxRange(range) >= selection.location }
+        // Exactly at the cursor, or else anywhere on the line.
+        var problems = document.problems.filter { touches($0.range) }
+        if problems.isEmpty { problems = document.problems.filter { NSLocationInRange($0.range.location, line) } }
+        Task { [weak self] in
+            let fixes = await self?.intelligence?.fixes(document, for: problems) ?? []
+            let menu = NSMenu()
+            for fix in fixes {
+                menu.addItem(MenuAction.item(fix.title) {
+                    Task {
+                        guard let edit = await fix.edit() else { return NSSound.beep() }
+                        do { try self?.apply(edit) } catch { self?.errorMessage = error.localizedDescription }
+                    }
+                })
+            }
+            if fixes.isEmpty { menu.addItem(withTitle: String(localized: "No Fixes"), action: nil, keyEquivalent: "") }
+            guard let place = editor.textView.rect(of: problems.first?.range.location ?? selection.location) else { return }
+            menu.popUp(positioning: nil, at: NSPoint(x: place.minX, y: place.maxY + 4), in: editor.textView)
+        }
+    }
+
+    func formatFile() {
+        guard let document = selectedDocument, let editor = document.editor else { return }
+        Task {
+            let revision = editor.revision
+            let edits = await intelligence?.format(document, rules: editor.textView.rules) ?? []
+            if editor.revision == revision { editor.apply(edits) }
         }
     }
 

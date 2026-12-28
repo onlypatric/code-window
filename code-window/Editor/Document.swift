@@ -1,4 +1,5 @@
 import AppKit
+import LanguageClient
 import Observation
 import Syntax
 import Workspace
@@ -33,6 +34,12 @@ final class Document: Identifiable {
     /// The file changed on disk while it had edits here, so saving has to ask.
     var hasConflict = false
 
+    /// What the language servers found, in the order of the text.
+    var problems: [Problem] = []
+    /// The window this file is open in.
+    @ObservationIgnored weak var window: WindowModel?
+    var intelligence: CodeIntelligence? { window?.intelligence }
+
     @ObservationIgnored private(set) var editor: CodeEditor?
     /// Called when the text starts to differ from what's saved.
     @ObservationIgnored var onEdit: (() -> Void)?
@@ -53,12 +60,22 @@ final class Document: Identifiable {
         self.mayBeNew = mayBeNew
     }
 
+    /// A place in the text, in either of the two ways they're given.
+    enum Place {
+        case range(NSRange)
+        case lines(PositionRange)
+    }
+
     /// Text to show once the file is read.
-    @ObservationIgnored private var rangeToShow: NSRange?
+    @ObservationIgnored private var placeToShow: Place?
 
     /// Selects some text and scrolls to it, now or once the file is read.
-    func show(_ range: NSRange) {
-        if let editor { editor.show(range) } else { rangeToShow = range }
+    func show(_ place: Place) {
+        guard let editor else { return placeToShow = place }
+        switch place {
+        case .range(let range): editor.show(range)
+        case .lines(let lines): editor.show(editor.range(lines))
+        }
     }
 
     // MARK: Reading
@@ -95,8 +112,10 @@ final class Document: Identifiable {
             markSaved(text)
             state = .ready
             if highlights, let language { editor.startHighlighting(language) }
-            if let rangeToShow { editor.show(rangeToShow) }
-            rangeToShow = nil
+            editor.isHighlightable = highlights
+            if let placeToShow { show(placeToShow) }
+            placeToShow = nil
+            intelligence?.didOpen(self)
         }
     }
 
@@ -168,6 +187,7 @@ final class Document: Identifiable {
         // Undo stops at the moment of saving.
         editor.textView.breakUndoCoalescing()
         markSaved(text)
+        intelligence?.didSave(self)
         return true
     }
 
@@ -195,7 +215,10 @@ final class Document: Identifiable {
 
     /// Follows a file that was renamed or moved.
     func fileDidMove(to newURL: URL) {
+        intelligence?.didClose(self)
         url = newURL
+        problems = []
+        defer { intelligence?.didOpen(self) }
         let newLanguage = SourceLanguage(fileName: newURL.lastPathComponent, firstLine: editor?.firstLine ?? "")
         if newLanguage != language {
             language = newLanguage

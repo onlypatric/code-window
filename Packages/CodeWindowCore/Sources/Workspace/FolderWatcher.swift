@@ -7,6 +7,10 @@ public struct FolderChanges: Sendable, Equatable {
     public var folders: Set<String>
     /// Folders where the system lost track, so everything inside may differ.
     public var needRescan: Set<String>
+    /// The files that changed, and whether they still exist.
+    public var files: [String: FileState] = [:]
+
+    public enum FileState: Sendable { case created, changed, deleted }
 
     /// Whether the contents of this folder may have changed.
     public func affects(_ folder: URL) -> Bool {
@@ -47,7 +51,7 @@ public enum FolderWatcher {
             guard let stream = FSEventStreamCreate(
                 nil, callback, &context, [root.plainPath] as CFArray,
                 FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency,
-                FSEventStreamCreateFlags(kFSEventStreamCreateFlagNone))
+                FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents))
             else {
                 continuation.finish()
                 return
@@ -81,13 +85,21 @@ public enum FolderWatcher {
             for event in events {
                 let path = event.path.count > 1 && event.path.hasSuffix("/")
                     ? String(event.path.dropLast()) : event.path
-                let isIgnored = path.dropFirst(root.count).split(separator: "/")
-                    .contains { FolderWatcher.ignoredNames.contains(String($0)) }
-                if isIgnored { continue }
+                let isFolder = event.flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
+                let names = path.dropFirst(root.count).split(separator: "/")
+                // The folder that holds an ignored one did change, though.
+                if names.dropLast().contains(where: { FolderWatcher.ignoredNames.contains(String($0)) }) { continue }
+                let isIgnored = names.last.map { FolderWatcher.ignoredNames.contains(String($0)) } ?? false
                 if event.flags & FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs) != 0 {
                     changes.needRescan.insert(path)
                 } else {
-                    changes.folders.insert(path)
+                    changes.folders.insert((path as NSString).deletingLastPathComponent)
+                    if isFolder, !isIgnored { changes.folders.insert(path) }
+                    if !isFolder {
+                        let exists = FileManager.default.fileExists(atPath: path)
+                        let isNew = event.flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated) != 0
+                        changes.files[path] = !exists ? .deleted : isNew ? .created : .changed
+                    }
                 }
             }
             if !changes.folders.isEmpty || !changes.needRescan.isEmpty { continuation.yield(changes) }

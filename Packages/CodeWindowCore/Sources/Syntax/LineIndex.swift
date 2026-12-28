@@ -23,6 +23,14 @@ public struct LineIndex: Sendable, Equatable {
 
     public func start(ofLine line: Int) -> Int { starts[line] }
 
+    /// The position of a line and column, both counting from 0. Places past
+    /// the end of the text, or of a line, end up at that end.
+    public func location(line: Int, column: Int, length: Int) -> Int {
+        guard line < starts.count else { return length }
+        let end = line + 1 < starts.count ? starts[line + 1] - 1 : length
+        return min(starts[max(0, line)] + max(0, column), end)
+    }
+
     public mutating func apply(_ edit: TextEdit) {
         let end = edit.range.location + edit.range.length
         // Lines that start inside the replaced text, or right after it, go.

@@ -14,6 +14,7 @@ import SwiftUI
             FileCommands()
             EditorCommands()
             ViewCommands()
+            GoCommands()
             RunCommands()
             TabCommands()
         }
