@@ -63,6 +63,26 @@ final class WindowModel {
         openQuicklyText = text
         isOpenQuicklyVisible = true
     }
+    /// The commands to choose from, while the palette is open.
+    var palette: [MenuCommand]?
+
+    func showCommandPalette() {
+        // Read now, while the editor still has the keyboard.
+        palette = MenuCommand.all().filter { !$0.id.hasSuffix("/Command Palette…") }
+    }
+
+    /// Files whose tabs were closed, the latest last.
+    @ObservationIgnored private var closedFiles: [URL] = []
+
+    func reopenClosedTab() {
+        while let url = closedFiles.popLast() {
+            if !documents.contains(where: { $0.url == url }), FileManager.default.fileExists(atPath: url.plainPath) {
+                return open(url)
+            }
+        }
+        NSSound.beep()
+    }
+
     /// A failure to show in an alert.
     var errorMessage: String?
 
@@ -412,6 +432,7 @@ final class WindowModel {
         if let document = tab.document {
             document.editor?.closePanels()
             intelligence?.didClose(document)
+            closedFiles = Array((closedFiles + [document.url]).suffix(30))
         }
         let wasActive = pane.id == activePaneID
         take(at: index, from: pane)

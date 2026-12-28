@@ -48,6 +48,12 @@ struct ContentView: View {
                     .padding(.top, 40)
             }
         }
+        .overlay(alignment: .top) {
+            if let commands = model.palette {
+                CommandPalette(model: model, commands: commands)
+                    .padding(.top, 40)
+            }
+        }
         .modifier(WindowDialogs(model: model))
         .environment(\.openFolder, openFolder)
         .focusedSceneValue(model)

@@ -19,6 +19,10 @@ struct FileCommands: Commands {
                 .keyboardShortcut("t")
                 .disabled(model == nil)
 
+            Button("Reopen Closed Tab") { model?.reopenClosedTab() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(model == nil)
+
             Button("Open Folder…") {
                 (openFolder ?? OpenFolderAction(openWindow: openWindow))()
             }
@@ -188,6 +192,10 @@ struct ViewCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
+            Button("Command Palette…") { model?.showCommandPalette() }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(model == nil)
+
             Button(model?.selected?.terminal == nil ? "Go to Terminal" : "Go to Editor") {
                 model?.switchToTerminal()
             }

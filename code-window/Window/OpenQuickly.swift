@@ -74,14 +74,13 @@ struct OpenQuickly: View {
                             ForEach(Array(items.enumerated()), id: \.element.id) { position, item in
                                 row(item, isSelected: position == selection)
                                     .onTapGesture { open(item) }
-                                    .id(position)
                             }
                         }
                         .padding(6)
                     }
                     .frame(maxHeight: 360)
                     .fixedSize(horizontal: false, vertical: true)
-                    .onChange(of: selection) { _, new in proxy.scrollTo(new) }
+                    .onChange(of: selection) { _, new in if items.indices.contains(new) { proxy.scrollTo(items[new].id) } }
                 }
             } else if query.count > 1, index != nil {
                 Divider()
