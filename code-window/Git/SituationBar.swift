@@ -13,12 +13,10 @@ struct SituationBar: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.activity ?? headline.title)
                     .font(.headline)
-                if model.activity == nil {
-                    Text(headline.explanation)
+                if model.activity == nil, let explanation = headline.explanation {
+                    Text(explanation)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .help(Text(headline.explanation))
                 }
             }
             .lineLimit(1)
@@ -30,8 +28,7 @@ struct SituationBar: View {
                 UndoButtons(model: model)
                 BranchMenu(model: model)
                 if model.state.operation != nil {
-                    Button("Stop", role: .destructive) { model.stopOperation() }
-                        .help("Everything goes back to how it was before")
+                    Button("Cancel \(operationName)", role: .destructive) { model.stopOperation() }
                 }
                 if model.problem != nil {
                     Button("Dismiss", systemImage: "xmark") { model.problem = nil }
@@ -50,6 +47,15 @@ struct SituationBar: View {
         .controlSize(.large)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    private var operationName: String {
+        switch model.state.operation {
+        case .takeBack: String(localized: "Revert")
+        case .rebase: String(localized: "Rebase")
+        case .copy: String(localized: "Cherry-Pick")
+        case .merge, nil: String(localized: "Merge")
+        }
     }
 }
 
@@ -119,7 +125,6 @@ private struct UndoButtons: View {
         }
         if let undo = model.undo {
             Button("Undo \(undo.title)", systemImage: "arrow.uturn.backward") { model.undoLast() }
-                .help("Everything goes back to how it was before")
         }
     }
 }
@@ -131,8 +136,8 @@ private struct BranchMenu: View {
         let here = model.state.branches.filter { !$0.isRemote }
         let onlyOnline = model.state.branches.filter { branch in branch.isRemote && !here.contains { $0.name == branch.name } }
         Menu {
-            Button("Try Something New…", systemImage: "plus") { model.branchRequest = .init() }
-            Section("Work On") {
+            Button("New Branch…", systemImage: "plus") { model.branchRequest = .init() }
+            Section("Switch Branch") {
                 ForEach(here) { branch in
                     Toggle(branch.name, isOn: Binding { branch.name == model.state.branch } set: { _ in model.switchTo(branch) })
                 }
@@ -145,9 +150,9 @@ private struct BranchMenu: View {
                 }
             }
             if let current = model.currentBranch, here.count > 1 {
-                Menu("Merge Into \(current.name)") {
+                Menu("Merge Branch") {
                     ForEach(here.filter { $0.name != current.name }) { branch in
-                        Button(branch.name) { model.askToMerge(branch, into: current) }
+                        Button("\(branch.name) into \(current.name)…") { model.askToMerge(branch, into: current) }
                     }
                 }
                 Menu("Delete Branch") {
@@ -158,10 +163,10 @@ private struct BranchMenu: View {
             }
             if !model.state.remotes.isEmpty {
                 Divider()
-                Button("Check \(model.serverName) Now") { model.checkNow() }
+                Button("Fetch from \(model.serverName)") { model.fetchNow() }
             }
         } label: {
-            Label(model.state.branch ?? String(localized: "Old Version"), systemImage: "arrow.triangle.branch")
+            Label(model.state.branch ?? String(localized: "No Branch"), systemImage: "arrow.triangle.branch")
                 .labelStyle(.titleAndIcon)
         }
         .disabled(model.state.operation != nil)

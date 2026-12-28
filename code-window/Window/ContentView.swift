@@ -67,14 +67,14 @@ private struct WindowToolbar: ToolbarContent {
     var body: some ToolbarContent {
         if model.folder != nil, !model.isTrusted {
             ToolbarItem(placement: .primaryAction) {
-                Button("Not Trusted", systemImage: "lock.shield") { model.isAskingForTrust = true }
-                    .help("Nothing from this folder can run until you trust it")
+                Button("Trust Folder", systemImage: "lock.shield") { model.isAskingForTrust = true }
+                    .help("Trust Folder")
             }
         }
         if model.canRun {
             ToolbarItem(placement: .primaryAction) {
                 Button("Run Script", systemImage: "play") { model.runSelected() }
-                    .help("Run This Script in a Terminal (⌘R)")
+                    .help("Run Script (⌘R)")
             }
         }
         if model.folder != nil {
@@ -114,11 +114,11 @@ private struct WindowDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("Do you trust the files in “\(model.title)”?", isPresented: $model.isAskingForTrust) {
+            .alert("Trust “\(model.title)”?", isPresented: $model.isAskingForTrust) {
                 Button("Trust") { model.answerTrust(true) }
                 Button("Don’t Trust", role: .cancel) { model.answerTrust(false) }
             } message: {
-                Text("A project can run its own programs through the terminal, Git, scripts and language tools. If you don’t trust it, you can still browse and edit.")
+                Text("Needed for the terminal and Git. They can run code from this folder.")
             }
             .alert(closingTitle, isPresented: isPresented($model.closing), presenting: model.closing) { tab in
                 switch tab {
@@ -131,14 +131,9 @@ private struct WindowDialogs: ViewModifier {
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { tab in
-                switch tab {
-                case .file: Text("Your changes will be lost if you don’t save them.")
-                case .terminal, .git: Text("Closing this terminal stops what it’s running.")
-                }
             }
             .modifier(ConflictAlert(model: model))
-            .alert("Something Went Wrong", isPresented: isPresented($model.errorMessage),
+            .alert("Error", isPresented: isPresented($model.errorMessage),
                    presenting: model.errorMessage) { _ in
                 Button("OK") {}
             } message: { message in
@@ -150,12 +145,6 @@ private struct WindowDialogs: ViewModifier {
             ) {
                 Button(model.hasUnsavedChanges ? "Close Without Saving" : "Close", role: .destructive) {}
                 Button("Cancel", role: .cancel) {}
-            } message: {
-                if model.hasUnsavedChanges {
-                    Text("Some files in this window have unsaved changes.")
-                } else {
-                    Text("Some terminals in this window are still running something.")
-                }
             }
     }
 
@@ -180,10 +169,10 @@ private struct ConflictAlert: ViewModifier {
             presenting: document
         ) { document in
             Button("Overwrite", role: .destructive) { model.save(document, overwriting: true) }
-            Button("Discard My Edits") { Task { await document.revert() } }
+            Button("Reload") { Task { await document.revert() } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Another program changed this file after you opened it. Overwriting replaces its changes with yours.")
+            Text("Another program changed this file.")
         }
     }
 }

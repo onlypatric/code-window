@@ -185,7 +185,7 @@ extension Repository {
         // The saved step may belong to something else, if this was started in
         // the terminal, so only a matching one is dropped.
         if let title = try await lastUndo()?.title,
-           (operation == .merge && ["Merge", "Get Commits"].contains(title)) || (operation == .takeBack && title == "Take Back") {
+           (operation == .merge && ["Merge", "Pull"].contains(title)) || (operation == .takeBack && title == "Revert") {
             try await dropLastStep()
         }
     }
@@ -197,7 +197,7 @@ extension Repository {
     /// Adds a commit that reverses another. Returns false on conflicts.
     @discardableResult
     public func takeBack(_ commit: CommitItem) async throws -> Bool {
-        try await undoable("Take Back") {
+        try await undoable("Revert") {
             try await unstageAll()
             let output = try await git.attempt(
                 ["-c", "merge.conflictStyle=merge", "revert", "--no-edit"] + (commit.isMerge ? ["-m", "1"] : []) + [commit.id])
@@ -212,9 +212,9 @@ extension Repository {
         if !changes.isEmpty {
             throw GitFailure(.changesInTheWay(changes.split(separator: 0).map { String(decoding: $0.dropFirst(3), as: UTF8.self) }))
         }
-        try await undoable("Go Back") {
+        try await undoable("Roll Back") {
             let id = try await git.run(
-                ["commit-tree", "\(commit.id)^{tree}", "-p", "HEAD"], input: Data("Go back to “\(commit.title)”\n".utf8)).line
+                ["commit-tree", "\(commit.id)^{tree}", "-p", "HEAD"], input: Data("Roll back to “\(commit.title)”\n".utf8)).line
             // Unlike a reset, this refuses to replace files Git doesn't know.
             try await git.run("merge", "-q", "--ff-only", id)
         }
@@ -229,7 +229,7 @@ extension Repository {
     @discardableResult
     public func getCommits(from upstream: String) async throws -> Bool {
         try await fetch()
-        return try await undoable("Get Commits") { try await merge(["--no-edit", "refs/remotes/\(upstream)"]) }
+        return try await undoable("Pull") { try await merge(["--no-edit", "refs/remotes/\(upstream)"]) }
     }
 
     public func push(_ branch: String, hasUpstream: Bool, remote: String) async throws {

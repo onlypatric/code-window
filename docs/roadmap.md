@@ -48,12 +48,12 @@ See the [design](git.md).
 - [x] Undo snapshots, before anything that changes a repository
 - [x] Commit, switch and create branches
 - [x] Push, and get changes
-- [x] Merge by dragging, with a preview
+- [x] Merge, with a preview
 - [x] Conflicts
 - [x] The rest of the [problem fixes](git.md#fixing-problems)
 - [x] Letters for changed files in the explorer
 - [ ] A list of recently lost commits
-- [ ] Search in folder
+- [x] Search in folder
 
 **Done when** this project's own commits are made with it.
 

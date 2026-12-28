@@ -21,10 +21,6 @@ struct EditorArea: View {
                 case nil:
                     ContentUnavailableView {
                         Label("No Open Tabs", systemImage: "doc.text")
-                    } description: {
-                        if model.folder != nil {
-                            Text("Choose a file, or press ⇧⌘O to find one. ⌘T opens a terminal.")
-                        }
                     }
                 }
             }
@@ -48,7 +44,7 @@ private struct DocumentView: View {
             }
         case .unsupported(let reason):
             ContentUnavailableView {
-                Label("Can’t Show This File", systemImage: "doc.questionmark")
+                Label("Can’t Open File", systemImage: "doc.questionmark")
             } description: {
                 Text(verbatim: reason)
             } actions: {

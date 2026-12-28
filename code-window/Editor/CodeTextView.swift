@@ -76,6 +76,14 @@ final class CodeTextView: NSTextView {
             dx: 0, dy: fragment.layoutFragmentFrame.minY + textContainerOrigin.y)
     }
 
+    /// Where the line with some position is.
+    func frame(of position: Int) -> NSRect? {
+        guard let manager = textLayoutManager,
+              let location = manager.location(manager.documentRange.location, offsetBy: position) else { return nil }
+        manager.ensureLayout(for: NSTextRange(location: location))
+        return manager.textLayoutFragment(for: location)?.layoutFragmentFrame
+    }
+
     // MARK: Typing
 
     private var contents: NSString { string as NSString }

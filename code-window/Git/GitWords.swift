@@ -5,18 +5,19 @@ import SwiftUI
 /// plurals take "commit" for a verb.
 enum Count {
     static func commits(_ count: Int) -> String { count == 1 ? String(localized: "1 commit") : String(localized: "\(count) commits") }
-    static func Commits(_ count: Int) -> String { count == 1 ? String(localized: "1 Commit") : String(localized: "\(count) Commits") }
     static func files(_ count: Int) -> String { count == 1 ? String(localized: "1 file") : String(localized: "\(count) files") }
     static func Files(_ count: Int) -> String { count == 1 ? String(localized: "1 File") : String(localized: "\(count) Files") }
 }
 
-/// Where things stand, in words, and the one thing worth doing next.
+/// Where things stand, and the next step. Short and plain: a few words, and
+/// buttons that name the action.
 struct GitHeadline {
     enum Mood { case calm, ready, attention }
 
     var mood: Mood
     var title: LocalizedStringResource
-    var explanation: LocalizedStringResource
+    /// Only where the title alone isn't enough.
+    var explanation: LocalizedStringResource?
     var actionTitle: LocalizedStringResource?
     var symbol = "arrow.right"
     /// Replaces the mood's own symbol.
@@ -31,156 +32,133 @@ extension GitModel {
         let name = serverName
         switch Situation(state) {
         case .conflicts(let count):
+            return GitHeadline(mood: .attention, title: "Conflicts in \(Count.files(count))")
+        case .readyToFinish(let operation):
             return GitHeadline(
-                mood: .attention, title: count == 1 ? "1 file needs your help" : "\(count) files need your help",
-                explanation: "Both sides changed the same lines. Nothing is lost. Choose what to keep below.")
-        case .readyToFinish:
-            return GitHeadline(
-                mood: .attention, title: "Everything is decided",
-                explanation: "One last step puts it into the history.",
-                actionTitle: "Finish", symbol: "checkmark") { [self] in finishOperation() }
+                mood: .attention, title: "Conflicts resolved",
+                actionTitle: operation == .merge ? "Finish Merge" : "Finish", symbol: "checkmark") { [self] in finishOperation() }
         case .rebasing:
             return GitHeadline(
-                mood: .attention, title: "A rebase from the terminal isn’t finished",
-                explanation: "Continue it, or stop to go back to how it was.",
-                actionTitle: "Continue", symbol: "play") { [self] in continueRebase() }
+                mood: .attention, title: "Rebase in progress",
+                actionTitle: "Continue Rebase", symbol: "play") { [self] in continueRebase() }
         case .oldVersion:
             let main = state.branches.first { !$0.isRemote && ["main", "master"].contains($0.name) } ?? state.branches.first { !$0.isRemote }
             return GitHeadline(
-                mood: .attention, title: "You’re looking at an old version",
-                explanation: "New commits here would be hard to find again. Go back, or start a branch.",
-                actionTitle: main.map { "Back to \($0.name)" }, symbol: "arrow.uturn.forward") { [self] in
+                mood: .attention, title: "Not on a branch", explanation: "Switch to a branch before you commit.",
+                actionTitle: main.map { "Switch to \($0.name)" }, symbol: "arrow.triangle.branch") { [self] in
                     if let main { switchTo(main) }
                 }
         case .noCommits:
-            return GitHeadline(
-                mood: .ready, title: "Ready for your first commit",
-                explanation: "Tick the files that belong to the project, and say what it is.")
+            return GitHeadline(mood: .ready, title: "No commits yet", icon: "pencil")
         case .setAside:
             return GitHeadline(
-                mood: .attention, title: "You set changes aside here",
-                explanation: "They were put away when you switched to another branch.",
-                actionTitle: "Bring Back", symbol: "tray.and.arrow.up") { [self] in bringBack() }
-        case .bothHaveCommits(_, let behind):
+                mood: .attention, title: "Stashed changes",
+                actionTitle: "Restore Changes", symbol: "tray.and.arrow.up") { [self] in bringBack() }
+        case .bothHaveCommits(let ahead, let behind):
             return GitHeadline(
-                mood: .attention, title: "\(name) has \(Count.commits(behind)) you don’t have",
-                explanation: "Get the new work first, then yours can be pushed.",
-                actionTitle: "Get and Push", symbol: "arrow.up.arrow.down") { [self] in getCommits(thenPush: true) }
+                mood: .attention, title: "\(Count.commits(behind)) to pull, \(ahead) to push",
+                actionTitle: "Pull and Push", symbol: "arrow.up.arrow.down") { [self] in pull(thenPush: true) }
         case .serverHasCommits(let count):
             return GitHeadline(
-                mood: .ready, title: count == 1 ? "\(name) has 1 new commit" : "\(name) has \(count) new commits",
-                explanation: "Get them to be up to date.",
-                actionTitle: "Get \(Count.Commits(count))", symbol: "arrow.down") { [self] in getCommits() }
+                mood: .ready, title: "\(Count.commits(count)) to pull",
+                actionTitle: "Pull from \(name)", symbol: "arrow.down") { [self] in pull() }
         case .commitsToPush(let count):
             return GitHeadline(
-                mood: .ready, title: count == 1 ? "1 commit isn’t on \(name) yet" : "\(count) commits aren’t on \(name) yet",
-                explanation: "Only this Mac has this work until you push.",
-                actionTitle: "Push \(Count.Commits(count))", symbol: "arrow.up") { [self] in push() }
+                mood: .ready, title: "\(Count.commits(count)) to push",
+                actionTitle: "Push to \(name)", symbol: "arrow.up") { [self] in push() }
         case .newBranchToPush:
             return GitHeadline(
-                mood: .ready, title: "This branch is only on this Mac",
-                explanation: "Push it to have a copy on \(name), or keep trying things out here.",
-                actionTitle: "Push Branch", symbol: "arrow.up") { [self] in push() }
+                mood: .ready, title: "Branch not pushed",
+                actionTitle: "Push to \(name)", symbol: "arrow.up") { [self] in push() }
         case .onlyOnThisMac:
             return GitHeadline(
-                mood: .calm, title: "Your history is on this Mac",
-                explanation: "Connect a server, such as GitHub or your own, to have a copy there.",
-                actionTitle: "Connect…", symbol: "link") { [self] in form = .server }
-        case .uncommittedChanges(let count):
-            return GitHeadline(
-                mood: .ready, title: count == 1 ? "1 changed file" : "\(count) changed files",
-                explanation: "Commit when it’s worth keeping. Everything else is on \(name).", icon: "pencil")
+                mood: .calm, title: state.changes.isEmpty ? "Everything committed" : "Uncommitted changes",
+                actionTitle: "Add Server…", symbol: "plus", icon: state.changes.isEmpty ? nil : "pencil") { [self] in form = .server }
+        case .uncommittedChanges:
+            return GitHeadline(mood: .ready, title: "Uncommitted changes", icon: "pencil")
         case .upToDate:
-            return GitHeadline(
-                mood: .calm, title: "Everything is up to date",
-                explanation: "Your work is committed and on \(name).")
+            return GitHeadline(mood: .calm, title: "Up to date")
         }
     }
 }
 
-/// Something that didn't work: what it means, and a way out.
+/// Something that didn't work, and a way out.
 struct GitProblem {
     var headline: GitHeadline
 
     private init(
-        _ title: LocalizedStringResource, _ explanation: LocalizedStringResource,
-        _ actionTitle: LocalizedStringResource? = nil, symbol: String = "arrow.right", details: String = "",
-        action: @escaping () -> Void = {}
+        _ title: LocalizedStringResource, _ explanation: LocalizedStringResource? = nil,
+        action actionTitle: LocalizedStringResource? = nil, symbol: String = "arrow.right",
+        perform: @escaping () -> Void = {}
     ) {
         headline = GitHeadline(
-            mood: .attention, title: title, explanation: explanation, actionTitle: actionTitle, symbol: symbol,
-            action: action, details: details)
+            mood: .attention, title: title, explanation: explanation, actionTitle: actionTitle, symbol: symbol, action: perform)
     }
 
     init(_ failure: GitFailure, model: GitModel) {
         let name = model.serverName
         self = switch failure.reason {
         case .serverIsAhead:
-            GitProblem("\(name) has commits you don’t have", "Get them first, then yours can be pushed.",
-                       "Get and Push", symbol: "arrow.up.arrow.down") { [weak model] in model?.getCommits(thenPush: true) }
+            GitProblem("Pull before you push", action: "Pull and Push", symbol: "arrow.up.arrow.down") { [weak model] in
+                model?.pull(thenPush: true)
+            }
         case .loginRefused:
-            GitProblem("\(name) didn’t accept your login",
-                       "Your commits are safe on this Mac. In a terminal you can type a password.",
-                       "Try in Terminal", symbol: "terminal") { [weak model] in model?.pushInTerminal() }
+            GitProblem("\(name) refused the login", action: "Push in Terminal", symbol: "terminal") { [weak model] in model?.pushInTerminal() }
         case .unknownServer:
-            GitProblem("This Mac doesn’t know \(name) yet",
-                       "The terminal asks once whether to trust it. Then it works here too.",
-                       "Try in Terminal", symbol: "terminal") { [weak model] in model?.pushInTerminal() }
-        case .serverUnreachable:
-            GitProblem("\(name) can’t be reached", "Check the network or VPN. Your commits are safe on this Mac.")
-        case .protectedBranch:
-            GitProblem("\(name) doesn’t allow pushing to this branch",
-                       "Move your commits to a new branch, and push that one.")
+            GitProblem("Unknown server: \(name)", "Confirm it once in the terminal.",
+                       action: "Push in Terminal", symbol: "terminal") { [weak model] in model?.pushInTerminal() }
+        case .serverUnreachable: GitProblem("Can’t connect to \(name)")
+        case .protectedBranch: GitProblem("This branch is protected", "Push to another branch.")
         case .unknownPerson:
-            GitProblem("Git doesn’t know your name yet", "It’s written on every commit.",
-                       "Enter Name…", symbol: "person") { [weak model] in model?.form = .person }
+            GitProblem("Name and email missing", action: "Add…", symbol: "person") { [weak model] in model?.form = .person }
         case .changesInTheWay(let files):
-            GitProblem("Commit your changes first", "They’d be replaced in \(Self.list(files)).",
-                       "Show Changes", symbol: "list.bullet") { [weak model] in
+            GitProblem("Commit your changes first", "\(Self.list(files))", action: "Show Changes", symbol: "list.bullet") { [weak model] in
                 model?.problem = nil
                 model?.selection = nil
             }
         case .locked:
-            GitProblem("Git is busy with something else", "Wait a moment and try again. If nothing is running, clear it.",
-                       "Clear", symbol: "lock.open") { [weak model] in model?.clearOldLock() }
-        case .nameTaken: GitProblem("That name is taken", "Choose another one.")
-        case .invalidName: GitProblem("That name can’t be used", "Try letters, numbers and dashes, without spaces.")
-        case .hookRefused:
-            GitProblem("The project’s own check said no", "Nothing was committed. The details say what to fix.")
-        case .nothingToCommit: GitProblem("There’s nothing to commit", "The ticked files are the same as before.")
+            GitProblem("Git is busy", "Another Git command is running.", action: "Unlock", symbol: "lock.open") { [weak model] in
+                model?.clearOldLock()
+            }
+        case .nameTaken: GitProblem("Name already used")
+        case .invalidName: GitProblem("Invalid name", "Use letters, numbers and dashes.")
+        case .hookRefused: GitProblem("Commit refused by a project check")
+        case .nothingToCommit: GitProblem("Nothing to commit")
         case .changedSince:
-            GitProblem("Something changed since then", "Undoing puts that back too. Redo would bring it all here again.",
-                       "Undo Anyway", symbol: "arrow.uturn.backward") { [weak model] in model?.undoLast(force: true) }
-        case .other: GitProblem("That didn’t work", "Your files and commits are as they were. The details say why.")
+            GitProblem("Files changed since then", action: "Undo Anyway", symbol: "arrow.uturn.backward") { [weak model] in
+                model?.undoLast(force: true)
+            }
+        case .other: GitProblem("Git error")
         }
         headline.details = failure.details
     }
 
     static func redoAnyway(model: GitModel) -> GitProblem {
-        GitProblem("Something changed since then", "Redoing replaces it. Undo would bring it all here again.",
-                   "Redo Anyway", symbol: "arrow.uturn.forward") { [weak model] in model?.redoLast(force: true) }
+        GitProblem("Files changed since then", action: "Redo Anyway", symbol: "arrow.uturn.forward") { [weak model] in
+            model?.redoLast(force: true)
+        }
     }
 
     static func inTheWay(_ files: [String], of branch: Branch, model: GitModel) -> GitProblem {
-        GitProblem("Your changes would be replaced", "\(branch.name) has another version of \(list(files)). They can wait here until you’re back.",
-                   "Set Aside and Switch", symbol: "tray.and.arrow.down") { [weak model] in model?.setAsideAndSwitch(to: branch) }
+        GitProblem("Uncommitted changes", "\(list(files))", action: "Stash and Switch", symbol: "tray.and.arrow.down") { [weak model] in
+            model?.setAsideAndSwitch(to: branch)
+        }
     }
 
     static func alreadyPushed(_ commit: CommitItem, model: GitModel) -> GitProblem {
-        GitProblem("This is already on \(model.serverName)", "Others may have it, so take it back with a new commit instead.",
-                   "Take Back", symbol: "arrow.uturn.backward") { [weak model] in model?.takeBack(commit) }
+        GitProblem("Already pushed", "Revert adds a new commit instead.", action: "Revert Commit", symbol: "arrow.uturn.backward") { [weak model] in
+            model?.takeBack(commit)
+        }
     }
 
     static func nothingToMerge(_ source: Branch, _ target: Branch) -> GitProblem {
-        var problem = GitProblem("Nothing to merge", "\(target.name) already has everything from \(source.name).")
+        var problem = GitProblem("\(source.name) is already merged into \(target.name)")
         problem.headline.mood = .calm
         return problem
     }
 
     private static func list(_ files: [String]) -> String {
-        let names = files.prefix(2).map { ($0 as NSString).lastPathComponent }
-        let more = files.count - names.count
-        return names.isEmpty ? String(localized: "some files")
-            : more > 0 ? names.joined(separator: ", ") + String(localized: " and \(more) more") : names.formatted(.list(type: .and))
+        let names = files.prefix(3).map { ($0 as NSString).lastPathComponent }
+        return names.joined(separator: ", ") + (files.count > names.count ? "…" : "")
     }
 }

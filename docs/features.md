@@ -59,7 +59,7 @@ Deleting always goes to the Trash, never a permanent delete.
 | Feature | Priority |
 | --- | --- |
 | Open Quickly: jump to a file by fuzzy name | P1 |
-| Search in the whole folder, respecting `.gitignore` | P1 |
+| Search in the whole folder, respecting `.gitignore`, with case, whole word and regular expression options | P1 |
 | Command palette | P2 |
 | Replace in the whole folder, with a preview | P2 |
 | Go to line, go to symbol | P2 |

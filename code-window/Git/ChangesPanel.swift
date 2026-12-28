@@ -11,19 +11,20 @@ struct ChangesPanel: View {
         VStack(spacing: 0) {
             if model.state.changes.isEmpty {
                 ContentUnavailableView {
-                    Label("Nothing to Commit", systemImage: "checkmark.circle")
-                } description: {
-                    Text("Changes you make to files show up here.")
+                    Label("No Changes", systemImage: "checkmark.circle")
                 }
                 .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .top) {
-                            PanelHeading(title: "Your changes", subtitle: "Tick what belongs in this commit.")
+                            Text("Changes")
+                                .font(.title3.weight(.semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.bottom, 6)
                             Spacer()
                             let isAll = model.includedFiles.count == model.state.changes.count
-                            Button(isAll ? "None" : "All") { model.setAllIncluded(!isAll) }
+                            Button(isAll ? "Deselect All" : "Select All") { model.setAllIncluded(!isAll) }
                                 .buttonStyle(.link)
                         }
                         ForEach(model.state.changes) { file in
@@ -55,15 +56,15 @@ private struct CommitComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("What did you do?", text: $model.summary)
+            TextField("Message", text: $model.summary)
                 .textFieldStyle(.plain)
                 .font(.body.weight(.medium))
-            TextField("Why, if it isn’t obvious (optional)", text: $model.details, axis: .vertical)
+            TextField("Description (optional)", text: $model.details, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.callout)
                 .lineLimit(2...5)
             Button { model.commit() } label: {
-                Text("Commit \(Count.Files(model.includedFiles.count)) to \(model.state.branch ?? "")")
+                Text("Commit \(Count.Files(model.includedFiles.count))")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -82,22 +83,8 @@ private struct CommitComposer: View {
             Button("Commit Anyway", role: .destructive) { model.commit(evenIfRisky: true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Files like this often hold passwords, or are too big for a server. Once pushed, they’re hard to remove.")
+            Text("May contain passwords, or be too large to push.")
         }
-    }
-}
-
-struct PanelHeading: View {
-    let title: LocalizedStringResource
-    let subtitle: LocalizedStringResource
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.title3.weight(.semibold))
-            Text(subtitle).font(.callout).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 6)
-        .padding(.bottom, 8)
     }
 }
 
@@ -209,10 +196,9 @@ struct ChunkView: View {
         .opacity(isIncluded?.wrappedValue == false ? 0.45 : 1)
         .overlay(alignment: .topTrailing) {
             if let isIncluded {
-                Toggle("Include this part", isOn: isIncluded)
+                Toggle("Include", isOn: isIncluded)
                     .toggleStyle(.checkbox)
                     .labelsHidden()
-                    .help("Include this part in the commit")
                     .padding(6)
             }
         }

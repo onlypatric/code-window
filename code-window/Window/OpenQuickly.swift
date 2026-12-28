@@ -61,7 +61,7 @@ struct OpenQuickly: View {
         .onChange(of: isFocused) { old, new in
             if old, !new { close() }
         }
-        .task { index = await Self.readFiles(in: folder) }
+        .task { index = await Self.prepare(await model.filePaths()) }
         .task(id: SearchID(query: query, isReady: index != nil)) {
             guard let index else { return }
             let found = await Self.search(query, in: index)
@@ -77,7 +77,7 @@ struct OpenQuickly: View {
     }
 
     @concurrent
-    private nonisolated static func readFiles(in folder: URL) async -> FileIndex { FileIndex(root: folder) }
+    private nonisolated static func prepare(_ paths: [String]) async -> FileIndex { FileIndex(paths: paths) }
 
     @concurrent
     private nonisolated static func search(_ query: String, in index: FileIndex) async -> [FileIndex.Match] {

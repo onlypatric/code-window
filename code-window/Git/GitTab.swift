@@ -70,11 +70,9 @@ private struct NoRepository: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("No History Yet", systemImage: "clock.arrow.circlepath")
-        } description: {
-            Text("Keep track of this folder to go back to any version, and to try things out without risk.")
+            Label("No Git Repository", systemImage: "arrow.triangle.branch")
         } actions: {
-            Button("Start Keeping History") { model.createRepository() }
+            Button("Create Repository") { model.createRepository() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
             if let problem = model.problem {
@@ -90,7 +88,7 @@ private struct NoRepository: View {
 /// The shared shape of the small sheets: a question, fields, two buttons.
 private struct GitForm<Fields: View>: View {
     let title: LocalizedStringResource
-    let explanation: LocalizedStringResource
+    var explanation: LocalizedStringResource?
     let actionTitle: LocalizedStringResource
     let isReady: Bool
     let action: () -> Void
@@ -101,9 +99,11 @@ private struct GitForm<Fields: View>: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.title2.weight(.semibold))
-                Text(explanation)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let explanation {
+                    Text(explanation)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             fields
                 .textFieldStyle(.roundedBorder)
@@ -135,25 +135,20 @@ private struct BranchForm: View {
         let clean = name.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-")
         let isTaken = model.state.branches.contains { !$0.isRemote && $0.name == clean }
         GitForm(
-            title: request.movesCommits ? "Move to a new branch" : "Try something new",
-            explanation: explanation, actionTitle: request.movesCommits ? "Move" : "Create Branch",
+            title: request.movesCommits ? "Move to New Branch" : "New Branch",
+            explanation: explanation, actionTitle: request.movesCommits ? "Move" : "Create",
             isReady: !clean.isEmpty && !isTaken, action: { model.createBranch(named: clean, for: request) }
         ) {
             VStack(alignment: .leading, spacing: 6) {
-                TextField("Name, such as dark-mode", text: $name)
-                if isTaken { Text("There’s already a branch with this name.").font(.callout).foregroundStyle(.orange) }
+                TextField("Name", text: $name)
+                if isTaken { Text("Name already used").font(.callout).foregroundStyle(.orange) }
             }
         }
     }
 
     private var explanation: LocalizedStringResource {
-        let current = model.state.branch ?? ""
-        guard let commit = request.commit else {
-            return "A branch is a safe place to break things. \(current) stays as it is until you merge."
-        }
-        return request.movesCommits
-            ? "“\(commit.title)” and everything after it leave \(current) and go to the new branch."
-            : "It starts from “\(commit.title)”. \(current) stays as it is."
+        guard let commit = request.commit else { return "From \(model.state.branch ?? "")" }
+        return request.movesCommits ? "Moves “\(commit.title)” and all newer commits" : "From “\(commit.title)”"
     }
 }
 
@@ -164,8 +159,7 @@ private struct PersonForm: View {
 
     var body: some View {
         GitForm(
-            title: "Who’s committing?",
-            explanation: "This is written on every commit, on this Mac and wherever you push. You only need to say it once.",
+            title: "Name and Email", explanation: "Shown on your commits",
             actionTitle: "Save", isReady: !name.isEmpty && email.contains("@"),
             action: { model.setPerson(name: name, email: email) }
         ) {
@@ -183,9 +177,8 @@ private struct ServerForm: View {
 
     var body: some View {
         GitForm(
-            title: "Connect a server",
-            explanation: "On GitHub, create an empty repository and copy its address. For your own server, use the SSH address, such as me@server:project.git.",
-            actionTitle: "Connect", isReady: !address.trimmingCharacters(in: .whitespaces).isEmpty,
+            title: "Add Server", explanation: "For example git@github.com:name/project.git",
+            actionTitle: "Add", isReady: !address.trimmingCharacters(in: .whitespaces).isEmpty,
             action: { model.connect(to: address) }
         ) {
             TextField("Address", text: $address)

@@ -17,9 +17,9 @@ struct MergeSheet: View {
                 .frame(height: 130)
 
             VStack(spacing: 4) {
-                Text("Merge \(source) into \(target)?")
+                Text("Merge \(source) into \(target)")
                     .font(.title2.weight(.semibold))
-                Text("\(target) gets \(Count.commits(commits.count)). \(source) stays as it is.")
+                Text(verbatim: Count.commits(commits.count))
                     .foregroundStyle(.secondary)
             }
 
@@ -33,18 +33,18 @@ struct MergeSheet: View {
                     }
                 }
                 if commits.count > 5 {
-                    Text("And \(commits.count - 5) more").font(.callout).foregroundStyle(.secondary)
+                    Text("\(commits.count - 5) more").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(12)
             .background(.fill.quinary, in: .rect(cornerRadius: 12))
 
             if conflicts.isEmpty {
-                Label("No conflicts. This will go smoothly.", systemImage: "checkmark.circle.fill")
+                Label("No conflicts", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
                 Label {
-                    Text("Both changed \(Count.files(conflicts.count)) in the same place. You’ll choose what to keep.")
+                    Text("Conflicts in \(Count.files(conflicts.count))")
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }

@@ -6,6 +6,7 @@ final class CodeEditorView: NSView {
     let scrollView = NSScrollView()
     let gutter = GutterView()
     var onScroll: (() -> Void)?
+    var onLayout: (() -> Void)?
 
     private var gutterWidth: CGFloat = 40
     private let textView: CodeTextView
@@ -72,6 +73,7 @@ final class CodeEditorView: NSView {
         if textView.frame.width != width || textView.frame.height < visible.height {
             textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, visible.height)))
         }
+        onLayout?()
     }
 }
 

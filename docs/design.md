@@ -10,7 +10,9 @@ using system components as they are and leaving things out.
    get Liquid Glass, accessibility and future updates for free.
 3. **Show things when they matter.** No row of permanent icons. The
    inspector and the preview appear when asked for.
-4. **Everything is in the menu bar.** Every command has a menu item, so it can
+4. **Short, plain labels.** A verb and what it acts on. Explanations only where
+   something would be unclear or risky without one.
+5. **Everything is in the menu bar.** Every command has a menu item, so it can
    be found, searched in Help and given a shortcut.
 
 ## Window

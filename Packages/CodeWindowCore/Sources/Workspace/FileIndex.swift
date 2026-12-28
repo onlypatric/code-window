@@ -32,7 +32,10 @@ public struct FileIndex: Sendable {
     }
 
     /// Reads the names of all files in `root`. Links aren't followed.
-    public init(root: URL) {
+    public init(root: URL) { self.init(paths: Self.paths(in: root)) }
+
+    /// The paths of all files in `root`, relative to it.
+    public static func paths(in root: URL) -> [String] {
         let prefixLength = root.plainPath.utf8.count + 1
         var paths: [String] = []
         let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey])
@@ -45,7 +48,7 @@ public struct FileIndex: Sendable {
                 paths.append(String(decoding: url.plainPath.utf8.dropFirst(prefixLength), as: UTF8.self))
             }
         }
-        self.init(paths: paths)
+        return paths
     }
 
     /// The best matches for what was typed, best first. The letters must all

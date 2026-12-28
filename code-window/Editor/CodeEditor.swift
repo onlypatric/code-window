@@ -40,6 +40,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         storage.delegate = self
         view.gutter.editor = self
         view.onScroll = { [weak self] in self?.setNeedsHighlighting() }
+        view.onLayout = { [weak self] in self?.reveal() }
         view.updateGutterWidth(lineCount: lines.count)
         view.makeRoom(forColumns: Self.longestLine(in: text))
     }
@@ -57,6 +58,36 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
             }
         }
         return max(longest, current)
+    }
+
+    /// Text to scroll to once the view has a size.
+    private var rangeToReveal: NSRange?
+
+    func show(_ range: NSRange) {
+        let range = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
+        textView.setSelectedRange(range)
+        rangeToReveal = range
+        reveal()
+    }
+
+    /// Scrolls to the text, a third of the way down, if the view is on screen.
+    func reveal() {
+        guard let range = rangeToReveal, textView.window != nil, view.scrollView.contentSize.height > 50 else { return }
+        rangeToReveal = nil
+        textView.scrollRangeToVisible(range)
+        guard let frame = textView.frame(of: range.location) else { return }
+        let visible = view.scrollView.contentSize.height
+        let top = min(max(0, frame.midY - visible / 3), max(0, textView.frame.height - visible))
+        textView.scroll(NSPoint(x: textView.visibleRect.minX, y: top))
+        textView.showFindIndicator(for: range)
+    }
+
+    /// The selected text, if it's short and on one line.
+    var selectedWord: String? {
+        let range = textView.selectedRange()
+        guard (1...100).contains(range.length) else { return nil }
+        let text = (textView.string as NSString).substring(with: range)
+        return text.contains(where: \.isNewline) ? nil : text
     }
 
     func apply(font: NSFont) {

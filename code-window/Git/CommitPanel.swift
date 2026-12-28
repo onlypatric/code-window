@@ -56,42 +56,40 @@ private struct CommitButtons: View {
     var body: some View {
         VStack(spacing: 8) {
             if commit.id == model.state.head, let branch = model.state.branch {
-                Label("You’re working here, on \(branch)", systemImage: "location.fill")
+                Label("Current commit on \(branch)", systemImage: "location.fill")
                     .font(.callout)
                     .foregroundStyle(.tint)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let home = model.home(of: commit) {
                 Button { model.switchTo(home) } label: {
-                    Label("Work on \(home.name)", systemImage: "arrow.right.circle")
+                    Label("Switch to \(home.name)", systemImage: "arrow.triangle.branch")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Your files change to the ones on this branch. New commits go there.")
                 if let current = model.currentBranch, !model.ownHistory.contains(commit.id) {
                     Button { model.askToMerge(home, into: current) } label: {
-                        Label("Merge Into \(current.name)…", systemImage: "arrow.triangle.merge")
+                        Label("Merge into \(current.name)…", systemImage: "arrow.triangle.merge")
                             .frame(maxWidth: .infinity)
                     }
-                    .help("Shows what would happen first")
                 }
             }
             let isOwn = model.ownHistory.contains(commit.id)
             if isOwn, commit.id != model.state.head {
                 Button { model.goBack(to: commit) } label: {
-                    Label("Go Back to This Version", systemImage: "clock.arrow.circlepath")
+                    Label("Roll Back to This Commit", systemImage: "clock.arrow.circlepath")
                         .frame(maxWidth: .infinity)
                 }
                 .disabled(model.state.branch == nil)
-                .help("Makes every file the way it was here, as a new commit. Nothing is lost.")
+                .help("Restores all files from this commit, as a new commit")
             }
             HStack {
                 if isOwn {
                     Button { model.takeBack(commit) } label: {
-                        Label("Take Back Only This", systemImage: "arrow.uturn.backward")
+                        Label("Revert Commit", systemImage: "arrow.uturn.backward")
                             .frame(maxWidth: .infinity)
                     }
-                    .help("Adds a new commit that undoes only this one")
+                    .help("Undoes only this commit, as a new commit")
                 } else {
                     Spacer()
                 }

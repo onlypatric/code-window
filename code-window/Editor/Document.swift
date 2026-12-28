@@ -53,6 +53,14 @@ final class Document: Identifiable {
         self.mayBeNew = mayBeNew
     }
 
+    /// Text to show once the file is read.
+    @ObservationIgnored private var rangeToShow: NSRange?
+
+    /// Selects some text and scrolls to it, now or once the file is read.
+    func show(_ range: NSRange) {
+        if let editor { editor.show(range) } else { rangeToShow = range }
+    }
+
     // MARK: Reading
 
     private struct Fingerprint: Equatable {
@@ -87,6 +95,8 @@ final class Document: Identifiable {
             markSaved(text)
             state = .ready
             if highlights, let language { editor.startHighlighting(language) }
+            if let rangeToShow { editor.show(rangeToShow) }
+            rangeToShow = nil
         }
     }
 

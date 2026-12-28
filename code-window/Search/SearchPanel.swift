@@ -1,0 +1,151 @@
+import SwiftUI
+import Workspace
+
+/// Search in all files, in the sidebar.
+struct SearchPanel: View {
+    let window: WindowModel
+    @Bindable var model: SearchModel
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Search", text: $model.query.text)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isFocused)
+                HStack(spacing: 4) {
+                    OptionButton("Match Case", symbol: "textformat", isOn: $model.query.matchesCase)
+                    OptionButton("Whole Words", symbol: "text.word.spacing", isOn: $model.query.wholeWords)
+                    OptionButton("Regular Expression", symbol: "asterisk", isOn: $model.query.isRegex)
+                    Spacer()
+                    Text(verbatim: summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+
+            SearchResults(window: window, model: model)
+        }
+        .onAppear { isFocused = true }
+        .onChange(of: model.focusRequests) { isFocused = true }
+        .task(id: model.trigger) { await model.run(in: window) }
+    }
+
+    private var summary: String {
+        guard model.searched != nil else { return "" }
+        if !model.query.isValid { return String(localized: "Invalid expression") }
+        let count = model.results.count
+        if count == 0 { return String(localized: "No results") }
+        return (model.results.isCut ? "\(count)+" : "\(count)") + " " + (count == 1 ? String(localized: "result") : String(localized: "results"))
+    }
+}
+
+private struct OptionButton: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    @Binding var isOn: Bool
+
+    init(_ title: LocalizedStringKey, symbol: String, isOn: Binding<Bool>) {
+        self.title = title
+        self.symbol = symbol
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Label(title, systemImage: symbol).labelStyle(.iconOnly)
+        }
+        .toggleStyle(.button)
+        .controlSize(.small)
+        .help(title)
+    }
+}
+
+private struct SearchResults: View {
+    let window: WindowModel
+    @Bindable var model: SearchModel
+
+    var body: some View {
+        List {
+            ForEach(model.results.files) { file in
+                DisclosureGroup(isExpanded: isExpanded(file)) {
+                    ForEach(file.matches) { match in
+                        MatchRow(match: match) { open(file, match) }
+                    }
+                } label: {
+                    FileHeader(path: file.path, count: file.matches.count)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .environment(\.sidebarRowSize, .small)
+    }
+
+    private func isExpanded(_ file: TextSearch.FileResult) -> Binding<Bool> {
+        Binding { !model.collapsed.contains(file.path) } set: { isOn in
+            if isOn { model.collapsed.remove(file.path) } else { model.collapsed.insert(file.path) }
+        }
+    }
+
+    private func open(_ file: TextSearch.FileResult, _ match: TextSearch.Match) {
+        guard let folder = window.folder else { return }
+        window.open(folder.appending(path: file.path, directoryHint: .notDirectory), asPreview: true, showing: match.range)
+    }
+}
+
+private struct FileHeader: View {
+    let path: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            FileIcon(name: path)
+            Text(verbatim: (path as NSString).lastPathComponent)
+                .layoutPriority(1)
+            Text(verbatim: (path as NSString).deletingLastPathComponent)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .truncationMode(.head)
+            Spacer(minLength: 4)
+            Text(verbatim: "\(count)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .help(Text(verbatim: path))
+    }
+}
+
+private struct MatchRow: View {
+    let match: TextSearch.Match
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(highlighted)
+                .font(.system(size: 11, design: .monospaced))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help("Line \(match.line)")
+    }
+
+    private var highlighted: AttributedString {
+        // Shown from a little before the match, as the sidebar is narrow.
+        let before = match.preview[..<match.previewRange.lowerBound]
+        let isLong = before.count > 16
+        var text = AttributedString((isLong ? "…" : "") + String(before.suffix(isLong ? 12 : 16)))
+        text.foregroundColor = .secondary
+        var found = AttributedString(String(match.preview[match.previewRange]))
+        found.backgroundColor = Color.yellow.opacity(0.35)
+        found.font = .system(size: 11, weight: .semibold, design: .monospaced)
+        var after = AttributedString(String(match.preview[match.previewRange.upperBound...]))
+        after.foregroundColor = .secondary
+        return text + found + after
+    }
+}

@@ -62,6 +62,35 @@ final class WindowModel {
         Self.registry.add(self)
     }
 
+    let search = SearchModel()
+
+    func showSearch() {
+        // Searching for what's selected saves typing it again.
+        if let selection = selectedDocument?.editor?.selectedWord { search.query.text = selection }
+        show(.search)
+        search.focus()
+    }
+
+    /// The files worth searching, by path relative to the folder. Git knows
+    /// what `.gitignore` leaves out; without it, only known clutter is skipped.
+    func filePaths() async -> [String] {
+        if let paths = await git?.fileNames() { return paths }
+        guard let folder else { return [] }
+        return await Self.readPaths(in: folder)
+    }
+
+    @concurrent
+    private nonisolated static func readPaths(in folder: URL) async -> [String] { FileIndex.paths(in: folder) }
+
+    /// The text of files with unsaved changes, by relative path.
+    var unsavedTexts: [String: String] {
+        guard let folder else { return [:] }
+        let start = folder.plainPath.count + 1
+        let pairs = documents.filter { $0.isDirty && $0.url.isInside(folder) }
+            .compactMap { document in document.editor.map { (String(document.url.plainPath.dropFirst(start)), $0.text) } }
+        return Dictionary(pairs, uniquingKeysWith: { $1 })
+    }
+
     /// Switches the sidebar to a section, opening the sidebar if it's hidden.
     func show(_ section: SidebarSection) {
         sidebarSection = section
@@ -94,6 +123,7 @@ final class WindowModel {
         for await change in changes {
             await root.refresh(after: change)
             git?.refresh()
+            search.filesDidChange()
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
             }
@@ -184,8 +214,11 @@ final class WindowModel {
 
     /// Opens a file, or goes to its tab. A preview is replaced by the next
     /// one, unless it's edited or opened for real first.
-    func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false) {
+    ///
+    /// - Parameter showing: Text to select and scroll to.
+    func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false, showing range: NSRange? = nil) {
         if let existing = tabs.first(where: { $0.document?.url == url }) {
+            if let range { existing.document?.show(range) }
             if asPreview {
                 select(existing)
             } else {
@@ -195,6 +228,7 @@ final class WindowModel {
             return
         }
         let document = Document(url: url, mayBeNew: mayBeNew)
+        if let range { document.show(range) }
         // An edited preview becomes a normal tab.
         document.onEdit = { [weak self, weak document] in
             if let self, let document, previewID == document.id { previewID = nil }

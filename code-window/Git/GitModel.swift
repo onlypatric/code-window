@@ -311,6 +311,10 @@ final class GitModel: Identifiable {
 
     // MARK: Looking
 
+    /// All files `.gitignore` doesn't leave out, relative to the folder. Nil
+    /// if there's no repository.
+    func fileNames() async -> [String]? { try? await repository?.fileNames(in: folder) }
+
     func diff(of file: FileChange, in commit: CommitItem?) async -> FileDiff? {
         if let commit { return try? await repository?.diff(of: file, in: commit) }
         return try? await repository?.diff(of: file)
@@ -322,7 +326,7 @@ final class GitModel: Identifiable {
 
     func undoLast(force: Bool = false) {
         guard let undo else { return }
-        let movesHistory = ["Commit", "Merge", "Take Back", "Go Back"].contains(undo.title)
+        let movesHistory = ["Commit", "Merge", "Revert", "Roll Back"].contains(undo.title)
         if !force, movesHistory, state.operation == nil, state.upstream != nil,
            let head = state.commits.first(where: { $0.id == state.head }), !head.isOnlyHere {
             problem = .alreadyPushed(head, model: self)
@@ -369,7 +373,7 @@ final class GitModel: Identifiable {
 
     func bringBack() {
         guard let branch = state.branch else { return }
-        perform("Bringing back changes…") { try await $0.bringBack(on: branch) }
+        perform("Restoring changes…") { try await $0.bringBack(on: branch) }
     }
 
     func createBranch(named name: String, for request: BranchRequest) {
@@ -445,20 +449,20 @@ final class GitModel: Identifiable {
 
     func stopOperation() {
         guard let operation = state.operation else { return }
-        perform("Going back…") { try await $0.stopOperation(operation) }
+        perform("Cancelling…") { try await $0.stopOperation(operation) }
     }
 
     // MARK: Going back
 
     func takeBack(_ commit: CommitItem) {
-        perform("Taking back…") { [self] repository in
+        perform("Reverting…") { [self] repository in
             try await repository.takeBack(commit)
             selection = nil
         }
     }
 
     func goBack(to commit: CommitItem) {
-        perform("Going back…") { [self] repository in
+        perform("Rolling back…") { [self] repository in
             try await repository.goBack(to: commit)
             selection = nil
         }
@@ -477,16 +481,16 @@ final class GitModel: Identifiable {
         }
     }
 
-    func getCommits(thenPush: Bool = false) {
+    func pull(thenPush: Bool = false) {
         guard let branch = state.branch, let upstream = state.upstream else { return }
         let remote = server?.name ?? "origin"
-        perform("Getting commits from \(serverName)…") { repository in
+        perform("Pulling from \(serverName)…") { repository in
             let isDone = try await repository.getCommits(from: upstream)
             if thenPush, isDone { try await repository.push(branch, hasUpstream: true, remote: remote) }
         }
     }
 
-    func checkNow() { perform("Checking \(serverName)…") { try await $0.fetch() } }
+    func fetchNow() { perform("Fetching from \(serverName)…") { try await $0.fetch() } }
 
     /// The same push in a terminal, where a password can be typed.
     func pushInTerminal() {

@@ -103,3 +103,6 @@ Open Quickly searched 50,000 names in 3 ms. Launch time hasn't been measured.
 Git in milestone 3, on a made-up repository with 20,000 commits and 8,000 files, debug
 build: reading everything 0.45 s, a commit 0.7 s, undo 0.55 s. All in the background.
 With the Git tab open on a small repository, the app used 128 MB.
+
+Searching 8,000 files (94 MB on disk) for a rare word took 0.23 s, and 0.04 s for a common one,
+which stops at 2,000 matches. Release build.

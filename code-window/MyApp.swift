@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let alert = NSAlert()
         alert.messageText = String(localized: "Save changes before quitting?")
-        alert.informativeText = String(localized: "Files with unsaved changes: \(count). They’ll be lost if you don’t save them.")
+        alert.informativeText = count == 1 ? String(localized: "1 unsaved file") : String(localized: "\(count) unsaved files")
         alert.addButton(withTitle: String(localized: "Save All"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Don’t Save")).hasDestructiveAction = true
@@ -46,7 +46,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard WindowModel.all.flatMap(\.tabs).contains(where: { $0.terminal?.isBusy == true }) else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = String(localized: "Quit and stop running commands?")
-        alert.informativeText = String(localized: "Some terminals are still running something.")
         alert.addButton(withTitle: String(localized: "Quit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel

@@ -5,11 +5,8 @@ import SwiftUI
 /// that isn't committed yet is the dashed dot at the top.
 struct CommitGraph: View {
     @Bindable var model: GitModel
-    @State private var drag = BranchDrag()
 
     static let changesID = "changes"
-    fileprivate static let space = "graph"
-    private static let topPadding: CGFloat = 6
 
     var body: some View {
         let commits = model.state.commits, headID = model.state.head, changeCount = model.state.changes.count
@@ -35,8 +32,7 @@ struct CommitGraph: View {
                         dot: commit.id == headID ? .current : commit.isMerge ? .merge : .commit,
                         isSelected: model.selection == commit.id
                     ) {
-                        CommitSummary(commit: commit, color: GitStyle.color(palette[layout.rows[index + offset].color]), model: model, drag: drag,
-                                      onDrag: move, onDrop: drop)
+                        CommitSummary(commit: commit, color: GitStyle.color(palette[layout.rows[index + offset].color]), model: model)
                     }
                     .onTapGesture { model.selection = commit.id }
                     .contextMenu { CommitActions(commit: commit, model: model) }
@@ -47,35 +43,9 @@ struct CommitGraph: View {
                         .padding(12)
                 }
             }
-            .padding(.vertical, Self.topPadding)
-            .overlay { DragHint(drag: drag) }
-            .coordinateSpace(.named(Self.space))
+            .padding(.vertical, 6)
         }
         .background(Color(nsColor: .textBackgroundColor))
-    }
-
-    /// The branch whose row is at a height in the list. The whole row counts,
-    /// which is easier to hit than the small label.
-    private func branch(at y: CGFloat, except source: Branch) -> Branch? {
-        let index = Int(((y - Self.topPadding) / GitStyle.rowHeight).rounded(.down)) - (model.state.changes.isEmpty ? 0 : 1)
-        // Your uncommitted changes belong to the branch you're on.
-        if index == -1 { return model.currentBranch.flatMap { $0.name == source.name ? nil : $0 } }
-        guard model.state.commits.indices.contains(index) else { return nil }
-        return model.state.commits[index].labels.lazy.compactMap { model.branch($0) }
-            .first { !$0.isRemote && $0.name != source.name }
-    }
-
-    private func move(_ source: Branch, to location: CGPoint) {
-        drag.source = source
-        drag.location = location
-        let target = branch(at: location.y, except: source)
-        if target != drag.target { drag.target = target }
-    }
-
-    private func drop() {
-        if let source = drag.source, let target = drag.target { model.askToMerge(source, into: target) }
-        drag.source = nil
-        drag.target = nil
     }
 }
 
@@ -230,9 +200,9 @@ private struct ChangesSummary: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Your changes")
+            Text("Uncommitted changes")
                 .fontWeight(.semibold)
-            Text("\(Count.files(count)), not committed yet")
+            Text("\(Count.files(count))")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -244,15 +214,12 @@ private struct CommitSummary: View {
     let commit: CommitItem
     let color: Color
     let model: GitModel
-    let drag: BranchDrag
-    let onDrag: (Branch, CGPoint) -> Void
-    let onDrop: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 ForEach(commit.labels) { label in
-                    BranchPill(label: label, color: color, model: model, isTarget: isTarget(label), onDrag: onDrag, onDrop: onDrop)
+                    BranchPill(label: label, color: color, model: model)
                 }
                 Text(verbatim: commit.title)
                     .foregroundStyle(commit.isMerge ? .secondary : .primary)
@@ -267,27 +234,18 @@ private struct CommitSummary: View {
             Image(systemName: "laptopcomputer")
                 .imageScale(.small)
                 .foregroundStyle(.tertiary)
-                .help("Only on this Mac until you push")
-                .accessibilityLabel("Only on this Mac")
+                .help("Not pushed")
+                .accessibilityLabel("Not pushed")
         }
         PersonBadge(name: commit.author)
     }
 }
 
-extension CommitSummary {
-    fileprivate func isTarget(_ label: BranchLabel) -> Bool {
-        label.place != .online && drag.target?.name == label.name
-    }
-}
-
-/// A branch. Drag one onto another to merge it.
+/// A branch name. Double-click to switch to it.
 struct BranchPill: View {
     let label: BranchLabel
     let color: Color
     let model: GitModel
-    let isTarget: Bool
-    let onDrag: (Branch, CGPoint) -> Void
-    let onDrop: () -> Void
 
     var body: some View {
         HStack(spacing: 4) {
@@ -298,7 +256,7 @@ struct BranchPill: View {
             if label.place == .both {
                 Image(systemName: "checkmark.icloud")
                     .imageScale(.small)
-                    .help("Also on \(model.serverName)")
+                    .help("Pushed")
             }
         }
         .font(.caption)
@@ -306,60 +264,13 @@ struct BranchPill: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 2.5)
         .background(label.isCurrent ? AnyShapeStyle(color) : AnyShapeStyle(color.opacity(0.15)), in: .capsule)
-        .overlay { Capsule().strokeBorder(color, lineWidth: isTarget ? 2 : 0) }
-        .scaleEffect(isTarget ? 1.12 : 1)
-        .animation(.snappy(duration: 0.15), value: isTarget)
         .contentShape(.capsule)
         .contextMenu {
             if let branch = model.branch(label) { BranchActions(branch: branch, model: model) }
         }
-        .gesture(DragGesture(minimumDistance: 5, coordinateSpace: .named(CommitGraph.space))
-            .onChanged { value in
-                if let branch = model.branch(label), model.state.operation == nil { onDrag(branch, value.location) }
-            }
-            .onEnded { _ in onDrop() })
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             if let branch = model.branch(label) { model.switchTo(branch) }
         })
-        .help(label.isCurrent ? "You’re working on this branch" : "Double-click to work on \(label.name). Drag it onto another branch to merge it.")
-    }
-}
-
-/// A branch being dragged onto another one.
-///
-/// This is an ordinary mouse gesture rather than the system's drag and drop,
-/// so it can say what letting go will do. Branches can't leave the window.
-@Observable
-final class BranchDrag {
-    var source: Branch?
-    var target: Branch?
-    var location = CGPoint.zero
-}
-
-/// The branch under the pointer, and what letting go would do.
-private struct DragHint: View {
-    let drag: BranchDrag
-
-    var body: some View {
-        if let source = drag.source {
-            HStack(spacing: 6) {
-                Image(systemName: drag.target == nil ? "arrow.triangle.branch" : "arrow.triangle.merge")
-                if let target = drag.target {
-                    Text("Merge \(source.name) into \(target.name)")
-                } else {
-                    Text("\(source.name): drop it on another branch to merge")
-                }
-            }
-            .font(.callout.weight(.medium))
-            .foregroundStyle(drag.target == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(drag.target == nil ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(.tint), in: .capsule)
-            .shadow(radius: 6, y: 2)
-            .fixedSize()
-            .position(x: drag.location.x + 60, y: drag.location.y - 24)
-            .allowsHitTesting(false)
-        }
     }
 }
 
@@ -369,14 +280,14 @@ private struct BranchActions: View {
 
     var body: some View {
         let isCurrent = !branch.isRemote && branch.name == model.state.branch
-        Button("Work on \(branch.name)") { model.switchTo(branch) }
+        Button("Switch to \(branch.name)") { model.switchTo(branch) }
             .disabled(isCurrent)
         if let current = model.currentBranch, !isCurrent {
-            Button("Merge \(branch.name) Into \(current.name)…") { model.askToMerge(branch, into: current) }
+            Button("Merge into \(current.name)…") { model.askToMerge(branch, into: current) }
         }
         if !branch.isRemote {
             Divider()
-            Button("Delete", role: .destructive) { model.delete(branch) }
+            Button("Delete Branch", role: .destructive) { model.delete(branch) }
                 .disabled(isCurrent)
         }
     }
@@ -391,27 +302,27 @@ struct CommitActions: View {
         let isOwn = model.ownHistory.contains(commit.id)
         Group {
             if let home = model.home(of: commit) {
-                Button("Work on \(home.name)") { model.switchTo(home) }
+                Button("Switch to \(home.name)") { model.switchTo(home) }
                 if let current = model.currentBranch, !isOwn {
-                    Button("Merge \(home.name) Into \(current.name)…") { model.askToMerge(home, into: current) }
+                    Button("Merge \(home.name) into \(current.name)…") { model.askToMerge(home, into: current) }
                 }
                 Divider()
             }
             // These change the current branch, so they only make sense for
             // commits that are in it.
             if isOwn {
-                Button("Go Back to This Version") { model.goBack(to: commit) }
+                Button("Roll Back to This Commit") { model.goBack(to: commit) }
                     .disabled(commit.id == model.state.head || model.state.branch == nil)
-                Button("Take Back Only This") { model.takeBack(commit) }
+                Button("Revert Commit") { model.takeBack(commit) }
             }
-            Button("Try Something New from Here…") { model.branchRequest = .init(commit: commit) }
+            Button("New Branch from Here…") { model.branchRequest = .init(commit: commit) }
             if model.canMove(commit) {
-                Button("Move to a New Branch…") { model.branchRequest = .init(commit: commit, movesCommits: true) }
+                Button("Move to New Branch…") { model.branchRequest = .init(commit: commit, movesCommits: true) }
             }
         }
         .disabled(model.activity != nil || model.state.operation != nil)
         Divider()
-        Button("Copy ID") {
+        Button("Copy Commit ID") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(commit.id, forType: .string)
         }

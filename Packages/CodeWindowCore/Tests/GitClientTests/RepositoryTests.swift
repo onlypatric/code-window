@@ -62,6 +62,14 @@ struct ReadingTests {
         #expect(Remote(name: "origin", address: address).displayName == name)
     }
 
+    @Test func ignoredFilesArentListed() async throws {
+        let test = try await TestRepository()
+        for name in ["src/a.js", "src/è 1.js", "build/out.js", "b.js"] { try test.write(name, "1") }
+        try test.write(".gitignore", "build/\n")
+        #expect(try await Set(test.repository.fileNames(in: test.folder)) == [".gitignore", "b.js", "src/a.js", "src/è 1.js"])
+        #expect(try await Set(test.repository.fileNames(in: test.folder.appending(path: "src"))) == ["a.js", "è 1.js"])
+    }
+
     @Test func diffsSplitIntoChunks() async throws {
         let test = try await TestRepository()
         let lines = (1...30).map(String.init)
@@ -290,7 +298,7 @@ struct BranchTests {
 
         try await test.repository.goBack(to: first)
         #expect(test.read("a") == "1" && test.read("old") == "x" && test.read("added") == nil)
-        #expect(try await test.repository.state().commits.map(\.title) == ["Go back to “First”", "Second", "First"])
+        #expect(try await test.repository.state().commits.map(\.title) == ["Roll back to “First”", "Second", "First"])
         try await test.repository.undo()
         #expect(test.read("a") == "2" && test.read("added") == "y")
     }

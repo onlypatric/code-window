@@ -230,6 +230,14 @@ public struct Repository: Sendable {
 
     // MARK: Files and diffs
 
+    /// All files in a folder that `.gitignore` doesn't leave out, relative to
+    /// that folder.
+    public func fileNames(in folder: URL) async throws -> [String] {
+        let output = try await Git(folder: folder, environment: git.environment)
+            .run("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
+        return output.data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+    }
+
     private func lineCounts(against version: String, _ other: String? = nil) async throws -> [String: (Int, Int)] {
         let output = try await git.run(
             ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", version] + (other.map { [$0] } ?? []) + ["--"])

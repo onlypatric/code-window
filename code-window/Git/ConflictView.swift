@@ -98,15 +98,14 @@ struct ConflictView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: conflict.path).font(.title3.weight(.semibold))
-                    Text(conflict.isWholeFile ? "Click the version of this file you want."
-                        : "Both changed the same lines. Click the version you want.")
+                    Text("Choose which version to keep")
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 Spacer()
                 let decided = conflict.places.count { $0.choice != nil }
                 ProgressView(value: Double(decided), total: Double(conflict.places.count)) {
-                    Text("\(decided) of \(conflict.places.count) decided").font(.callout)
+                    Text("\(decided) of \(conflict.places.count)").font(.callout)
                 }
                 .frame(width: 150)
             }
@@ -122,12 +121,12 @@ struct ConflictView: View {
             }
             Divider()
             HStack {
-                Button("Edit by Hand", action: onEdit)
+                Button("Edit File", action: onEdit)
                 if conflict.isWholeFile {
-                    Button("Use the File as It Is Now", action: onAccept)
+                    Button("Use Current File", action: onAccept)
                 }
                 Spacer()
-                Button(isLast ? "Finish" : "Next File") { onDone(conflict) }
+                Button(isLast ? "Finish Merge" : "Next File") { onDone(conflict) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!conflict.isDecided)
             }
@@ -177,7 +176,7 @@ private struct VersionButton: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.triangle.branch").imageScale(.small)
-                    Text("On \(name)").fontWeight(.semibold).lineLimit(1)
+                    Text(verbatim: name).fontWeight(.semibold).lineLimit(1)
                     Spacer()
                     Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
                         .imageScale(.large)
@@ -186,9 +185,9 @@ private struct VersionButton: View {
                 .font(.callout)
                 Group {
                     if isWholeFile {
-                        Text(code.isEmpty ? "Keep this version of the file" : "The file was deleted here")
+                        Text(code.isEmpty ? "Keep file" : "Delete file")
                     } else if code.isEmpty {
-                        Text("These lines were removed here").italic().foregroundStyle(.secondary)
+                        Text("Deleted").italic().foregroundStyle(.secondary)
                     } else {
                         Text(verbatim: code.trimmingCharacters(in: .newlines))
                             .font(.system(size: 12, design: .monospaced))

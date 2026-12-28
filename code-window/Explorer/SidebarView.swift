@@ -24,6 +24,8 @@ struct SidebarView: View {
 
             if model.sidebarSection == .files, let root = model.root {
                 FileExplorer(model: model, root: root)
+            } else if model.sidebarSection == .search, model.folder != nil {
+                SearchPanel(window: model, model: model.search)
             } else {
                 EmptySection(section: model.sidebarSection)
             }

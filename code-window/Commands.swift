@@ -79,6 +79,10 @@ struct EditorCommands: Commands {
             }
             .disabled(model?.selected == nil)
 
+            Button("Find in Folder…") { model?.showSearch() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(model?.folder == nil)
+
             Button("Toggle Comment") { model?.selectedDocument?.editor?.textView.toggleComment() }
                 .keyboardShortcut("/")
                 .disabled(model?.selectedDocument?.state != .ready)

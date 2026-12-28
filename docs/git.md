@@ -19,21 +19,20 @@ what to do next, and everything can be undone.
    whatever it was.
 4. **Explain problems, don't quote them.** A failure says what happened, that
    your work is safe, and offers the fix. Git's own text is under "Details".
-5. **Keep the few words worth knowing.** Commit, branch, merge, push. The rest is
-   replaced.
+5. **Short, plain labels.** The common verb and what it acts on: "New Branch",
+   "Commit", "Push to GitHub". No explanations unless something would be unclear or
+   risky without one, and no catchy phrases. Longer text goes under "Details".
 
 | Git says | The app says |
 | --- | --- |
-| HEAD | The ringed dot: you are here |
-| Working tree, index, staging | Your changes, with checkboxes |
+| HEAD | The ringed dot |
+| Working tree, index, staging | Uncommitted changes, with checkboxes |
 | origin/main | main, with a cloud |
-| Ahead 2, behind 3 | 2 commits aren't on GitHub yet. 3 new ones to get. |
-| Detached HEAD | You're looking at an old version |
-| Revert | Take Back Only This |
-| Reset, checkout of an old commit | Go Back to This Version |
-| Cherry-pick | Copy Onto Current Branch |
-| Stash | Set Aside |
-| Rejected, non-fast-forward | GitHub has commits you don't have |
+| Ahead 2, behind 3 | 3 commits to pull, 2 to push |
+| Detached HEAD | Not on a branch |
+| Revert | Revert Commit |
+| Reset, checkout of an old commit | Roll Back to This Commit |
+| Rejected, non-fast-forward | Pull before you push |
 
 "GitHub" stands for whatever server the repository uses. For your own server over SSH,
 it's the name in its address.
@@ -52,11 +51,8 @@ show a letter when they've changed.
 - Your uncommitted changes are the dashed dot at the top: not history yet.
 - Branch names sit beside their newest commit. A cloud means it's on GitHub. A
   small laptop marks commits that are only on this Mac.
-- **Work on a branch** by clicking any of its commits and pressing the blue button, by
-  double-clicking its name, or from the branch menu.
-- **Drag a branch onto another** to merge it. A hint beside the pointer says what
-  letting go will do, and the whole row counts as the target. There's a button and a
-  menu command for it too.
+- **Switch to a branch** by clicking any of its commits and pressing the blue button,
+  by double-clicking its name, or from the branch menu. **Merge** is right below it.
 - Rolling back is only offered for commits that are part of the branch you're on. For
   others, the buttons are about their own branch.
 - A new commit drops into place on the line, unless Reduce Motion is on.
@@ -67,7 +63,7 @@ show a letter when they've changed.
   chunks of a file.
 - If something was already staged in the terminal, only that starts ticked.
 - Ticks live in the app until you commit, so the terminal isn't surprised.
-- The button says exactly what will happen: "Commit 4 Files to main".
+- The button says exactly what will happen: "Commit 4 Files".
 - It warns before committing likely secrets (`.env`, keys), very large files, or
   leftover conflict markers.
 
@@ -75,9 +71,9 @@ show a letter when they've changed.
 
 ![A commit](images/git-commit.png)
 
-**Go Back to This Version** is the rollback. All files become what they were then, as
+**Roll Back to This Commit** makes the project what it was then. All files become what they were then, as
 a new commit on top, so nothing in between is lost and it's safe after a push.
-**Take Back Only This** reverses a single commit and keeps everything after it.
+**Revert Commit** reverses a single commit and keeps everything after it.
 
 ### Merging
 
@@ -93,7 +89,7 @@ go on, and choose later.
 - One place at a time, side by side, named after the branches. No markers in the
   code.
 - Click a version, keep both, or edit by hand in a normal tab.
-- **Stop Merging** puts everything back.
+- **Cancel Merge** puts everything back.
 
 ## Fixing problems
 
@@ -127,9 +123,9 @@ Tests undo and redo seven kinds of action on real repositories with staged, edit
 new, deleted and ignored files, and compare everything afterwards.
 
 **What it can't take back:** a push. Others may already have it. There, the app
-offers Take Back, which adds a new commit that reverses the old one. Ignored files
+offers Revert, which adds a new commit that reverses the old one. Ignored files
 and new files over 20 MB aren't in the snapshot, and no action in the app deletes them.
-Undoing "Set Aside" isn't needed: Bring Back does that.
+Stashed changes come back with Restore Changes.
 
 If files changed since the action, undo first says what would be replaced.
 
@@ -178,8 +174,7 @@ Things to know before changing it:
 - Work on bytes in diffs. In Swift, `\r\n` is a single character.
 - `GIT_LITERAL_PATHSPECS` is on, so file names are never patterns. `git stash` breaks
   with it and turns it off.
-- Dragging is an ordinary mouse gesture, not the system's drag and drop. That can say
-  what will happen, and tests can send it real mouse events.
+- Merging by dragging a branch was tried and removed. The buttons are clearer.
 - Plurals are written out in `Count`. The system's automatic ones take "commit" for a
   verb and say "3 commit".
 - `git reset` during a merge ends the merge.
