@@ -1,0 +1,86 @@
+# Roadmap
+
+Each milestone ends with something you can use. The order puts the riskiest
+parts, the text editor and the terminal, early.
+
+## 0. Foundations
+
+- [x] Change the [project settings](architecture.md#project-settings)
+- [x] Add a `.gitignore`, and stop tracking `xcuserdata`
+- [x] Create `Packages/CodeWindowCore` and a test target
+- [x] Window with sidebar, tab area and bottom panel, all empty
+- [x] Record VS Code's memory use as the [baseline](performance.md#measuring)
+
+**Done when** the empty window opens and tests run.
+
+## 1. Files and editor
+
+- [ ] Trial: Neon with TextKit 2 on a 5 MB file
+- [ ] Open a folder, with the trust question
+- [ ] File explorer with create, rename and Trash, updating from disk
+- [ ] Editor with tabs, line numbers, find and replace, saving
+- [ ] Highlighting for web languages, Python, shell, JSON and Markdown
+- [ ] Open Quickly
+
+**Done when** you can edit a real project in it, and typing meets the target.
+
+## 2. Terminal
+
+- [ ] [Terminal sessions](terminal.md) on SwiftTerm, with zsh integration
+- [ ] Shell tabs, starting in the workspace folder
+- [ ] `edit FILE` opens a tab
+- [ ] Run for shell scripts
+
+**Done when** you no longer need a separate terminal window.
+
+## 3. Git
+
+- [ ] Status in the sidebar and explorer
+- [ ] Diff view, stage, unstage, discard, commit
+- [ ] Branches, fetch, pull, push
+- [ ] Search in folder
+
+**Done when** this project's own commits are made with it.
+
+## 4. Language intelligence
+
+- [ ] Finding tools and the shell environment
+- [ ] Language server client
+- [ ] TypeScript, JavaScript and React
+- [ ] Python with ty and Ruff, and choosing the environment
+- [ ] HTML, CSS and JSON
+- [ ] Problems list
+- [ ] `package.json` scripts and Run File for Python
+
+**Done when** it can replace VS Code for a normal day of web or Python work.
+This is version 1.0.
+
+## 5. Web and Python comfort
+
+- [ ] Live preview
+- [ ] Prettier and ESLint, formatting on save
+- [ ] pytest
+- [ ] ShellCheck and shfmt
+- [ ] Emmet
+- [ ] Splits, preview tabs, multiple cursors, folding, command palette
+- [ ] Gutter change bars, staging hunks, conflicts, blame, history
+
+## 6. Debugging
+
+- [ ] Python
+- [ ] Node and browser
+
+## Open questions
+
+| Question | Suggestion | Needed by |
+| --- | --- | --- |
+| Final name and bundle identifier? | Keep "Code Window" for now | 0 |
+| Bring Mr.Shell, the on-device assistant, over too? | Not before 1.0 | After 4 |
+| Support Vue, Svelte or Astro? | Wait for TypeScript 7 support | After 4 |
+
+## Settled
+
+- **term-swift stays separate.** It is a reference for the terminal, not a
+  dependency. SSH and Touch ID locking stay there.
+- **No Mac App Store.** The app is for personal use.
+- **Standard Apple look**, as described in [Design](design.md).

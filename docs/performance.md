@@ -1,0 +1,86 @@
+# Performance
+
+Using less memory than VS Code is a main reason this project exists, so it gets
+measured, not assumed.
+
+## Where the savings come from
+
+VS Code includes a browser engine and Node, and runs several processes for the
+window, extensions and file watching. A native app needs none of those.
+
+**Language servers cost the same in any editor.** On a large TypeScript project
+the server can outweigh the editor. Going native doesn't change that. What helps
+is choosing lighter servers, starting them late and stopping them early. The
+live preview also adds a WebKit process while it is open.
+
+So always report two numbers: the app alone, and the app with everything it
+started.
+
+## Targets
+
+These are **goals, not measurements**. Revise them as [results](#results) come
+in. Reference machine: M1 Pro, 16 GB.
+
+| Measure | Target |
+| --- | --- |
+| Launch to a usable window | Under 0.5 s |
+| App memory, folder open, one file | Under 150 MB |
+| App memory, 20 files and 3 shells | Under 300 MB |
+| Key press to screen | Within one frame (8.3 ms at 120 Hz) |
+| Open a 1 MB file | Under 100 ms |
+| Open Quickly results, 50,000 files | Under 50 ms |
+| Processor use when idle | About 0% |
+
+## Rules
+
+1. **Do nothing until it's needed.** Expand folders on demand. Start servers when
+   a file needs one. Create the preview when it's shown.
+2. **Release what isn't visible.** Background tabs keep their text and undo
+   history, but drop their view and syntax tree.
+3. **Keep one copy of the text.** See [Editor](architecture.md#editor).
+4. **Keep typing off the slow path.** No file access, parsing of whole files or
+   process work on the main actor.
+5. **Limit what grows.** Terminal scrollback, logs and search results all have a
+   maximum. ShellSwift's default of 1,000 lines of scrollback is a good start.
+6. **No polling.** React to file and process events.
+7. **Keep SwiftUI updates small.** A key press must not redraw the sidebar or
+   tabs.
+
+### Large files
+
+| Size | Behavior |
+| --- | --- |
+| Up to 5 MB | Everything on |
+| 5 to 50 MB | Plain text: no highlighting or language server |
+| Over 50 MB | Asks first, opens read-only |
+
+Files with extremely long lines, such as minified JavaScript, are treated as
+large whatever their size, because layout works line by line.
+
+## Measuring
+
+Compare with VS Code on the same Mac, with the same folder and files, and no
+extensions beyond those needed for the same features.
+
+1. **Memory:** `footprint` on the app and each process it started, after two
+   minutes idle. Add up all of VS Code's processes too.
+2. **Typing and launch:** Instruments, through `xctrace`.
+3. **Leaks:** open and close a folder 20 times. Memory should return close to
+   where it started.
+
+Use Release builds. For VS Code, start it with an empty `--user-data-dir` and
+`--extensions-dir`, so personal settings and extensions don't count. Keep three test projects: a small Vite app, a large
+TypeScript repository, and a Python project with a virtual environment. Record
+results here at the end of every milestone, starting with VS Code's own numbers
+in milestone 0.
+
+### Results
+
+| Date | Build | Project | App | App and tools | VS Code |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-28 | Milestone 0, empty window | VS Code: folder with one small Python file | 67 MB | 67 MB | 724 MB |
+
+The first row is a starting point, not a comparison: Code Window can't open
+anything yet. VS Code 1.151.1 was measured across its nine processes, with no
+extensions installed and no language server for Python. The three test projects
+still need baselines, once they are chosen.

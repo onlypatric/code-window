@@ -1,0 +1,118 @@
+# Design
+
+The goal is an editor that looks like it came with the Mac. That mostly means
+using system components as they are and leaving things out.
+
+## Principles
+
+1. **The code is the interface.** Everything else is quieter than the text.
+2. **System components first.** Standard sidebars, toolbars, menus and settings
+   get Liquid Glass, accessibility and future updates for free.
+3. **Show things when they matter.** No row of permanent icons. The panel, the
+   inspector and the preview appear when asked for.
+4. **Everything is in the menu bar.** Every command has a menu item, so it can
+   be found, searched in Help and given a shortcut.
+
+## Window
+
+```text
+┌───────────────┬───────────────────────────────────────┬────────────┐
+│ ● ● ●   ▤     │  my-app  ⎇ main        ▶ dev    ⌕   ◨ │            │
+├───────────────┼───────────────────────────────────────┤            │
+│ ▤  ⌕  ⎇  ⚠    │  App.tsx •   index.html   styles.css  │  Preview   │
+│               ├───────────────────────────────────────┤  or        │
+│ ▾ src         │  1  import { useState } from "react"  │  inspector │
+│    App.tsx  M │  2                                    │            │
+│    main.tsx   │  3  export default function App() {   │            │
+│ ▸ public      │                                       │            │
+│   index.html  ├───────────────────────────────────────┤            │
+│   package.json│  zsh   npm run dev ●            +     │            │
+│               │  ~/my-app ❯                           │            │
+└───────────────┴───────────────────────────────────────┴────────────┘
+```
+
+| Area | Built with | Notes |
+| --- | --- | --- |
+| Window | `NavigationSplitView` | Sidebar and content |
+| Sidebar | System sidebar | Files, Search, Source Control, Problems |
+| Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
+| Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
+| Editor | `NSTextView` | See [Architecture](architecture.md#editor) |
+| Bottom panel | Custom split | Shell tabs; hidden until used |
+| Trailing side | `.inspector` | Live preview, file history |
+| Settings | `Settings` scene | Standard form, opened with ⌘, |
+
+There is no status bar. The branch goes in the toolbar, and line, column,
+language and indentation go in a small control at the bottom corner of the
+editor.
+
+## Liquid Glass
+
+Apple's guidance is that glass belongs to controls and navigation floating above
+the content, and not in the content itself. For this app:
+
+- **Glass:** sidebar, toolbar, command palette, completion popup. The first two
+  get it from the system.
+- **No glass:** editor, terminal, diffs, lists of results. These have solid
+  backgrounds so text stays readable.
+- Use the *regular* variant. *Clear* is meant for photos and video.
+- Color only the main action, such as Commit.
+
+This differs from ShellSwift, whose whole window is glass. A few lines of
+terminal text can take that; hours of reading code can't.
+
+Relevant documentation: `glassEffect(_:in:)`, "Applying Liquid Glass to custom
+views", and the Materials page of the Human Interface Guidelines.
+
+## Look
+
+- **Type:** San Francisco for the interface, SF Mono for code. The code font is
+  a setting. ShellSwift's serif type and squiggles stay in ShellSwift.
+- **Appearance:** light and dark, following the system. ShellSwift is dark-only,
+  so the terminal here needs light colors too.
+- **Accent:** the system accent color, unless the user picks one.
+- **Icons:** SF Symbols, with a few quiet colors for file types.
+- **Syntax themes:** one light and one dark at first, made to match each other.
+
+## Keyboard shortcuts
+
+Mac conventions come first. VS Code shortcuts are kept where they don't clash.
+
+| Action | Shortcut |
+| --- | --- |
+| Open folder | ⌘O |
+| Open Quickly | ⇧⌘O, also ⌘P |
+| Command palette | ⇧⌘P |
+| New file | ⌘N |
+| New shell tab | ⌘T |
+| Close tab / window | ⌘W / ⇧⌘W |
+| Previous / next tab | ⇧⌘[ / ⇧⌘] |
+| Go to tab 1–9 | ⌘1–9 |
+| Show or hide sidebar | ⌃⌘S |
+| Show or hide terminal | ⌃` |
+| Show or hide preview | ⌥⌘P |
+| Find / find in folder | ⌘F / ⇧⌘F |
+| Toggle comment | ⌘/ |
+| Select next occurrence | ⌘D |
+| Go to definition | ⌃⌘J, or ⌘-click |
+| Rename symbol | ⌃⌘E |
+| Run | ⌘R |
+| Commit | ⌘Return, in the commit message field |
+
+⌘P is free because the app doesn't print. ShellSwift uses ⌥⌘W to close a window;
+here ⇧⌘W is used, the Mac standard for windows with tabs.
+
+## Accessibility
+
+Built in from the start rather than added later:
+
+- VoiceOver labels on every control, including tab state ("App.tsx, edited")
+- Full keyboard control of the tree, tabs and panels
+- Status never shown by color alone: Git states have letters, errors have symbols
+- Respect Reduce Motion, Reduce Transparency and Increase Contrast
+- Adjustable code size, separate from interface text
+
+## Language
+
+The interface starts in English, with every string in a String Catalog so it can
+be translated later.

@@ -1,0 +1,143 @@
+# Features
+
+Priorities:
+
+- **P1**: needed before the app can replace VS Code for a normal day of work
+- **P2**: expected soon after
+- **P3**: nice to have
+
+The [roadmap](roadmap.md) says when each one gets built.
+
+## Workspace and file explorer
+
+| Feature | Priority |
+| --- | --- |
+| Open a folder; one window per folder | P1 |
+| File tree that loads folders only when expanded | P1 |
+| Create, rename, duplicate, and move to Trash | P1 |
+| Update by itself when files change on disk | P1 |
+| Git status colors and letters on files | P1 |
+| Drag and drop to move files, and to and from Finder | P2 |
+| Hide files (`.git`, `node_modules`, `__pycache__`), with a toggle to show them | P1 |
+| Reveal in Finder, copy path, open in terminal | P1 |
+| Restore open tabs, splits and layout on relaunch | P2 |
+| Several folders in one window | P3 |
+
+Deleting always goes to the Trash, never a permanent delete.
+
+## Editor
+
+| Feature | Priority |
+| --- | --- |
+| Syntax highlighting | P1 |
+| Line numbers and current-line highlight | P1 |
+| Auto-indent, bracket matching and closing, comment toggle | P1 |
+| Find and replace in the file | P1 |
+| Undo history that survives switching tabs | P1 |
+| Warning when a file changed on disk | P1 |
+| Keep encoding and line endings as they were; respect `.editorconfig` | P2 |
+| Multiple cursors, select next occurrence | P2 |
+| Code folding | P2 |
+| Git change bars in the gutter | P2 |
+| Emmet abbreviations for HTML, CSS and JSX | P2 |
+| Snippets | P3 |
+| Minimap | P3 |
+
+## Tabs and splits
+
+| Feature | Priority |
+| --- | --- |
+| Tabs for files, with an unsaved-changes dot | P1 |
+| Tabs for shells | P1 |
+| Drag to reorder | P1 |
+| Preview tabs: a single click opens a temporary tab, editing keeps it | P2 |
+| Split the editor left/right and top/bottom | P2 |
+| Move a shell tab between the bottom panel and the editor area | P2 |
+| Reopen closed tab | P2 |
+
+## Search and navigation
+
+| Feature | Priority |
+| --- | --- |
+| Open Quickly: jump to a file by fuzzy name | P1 |
+| Search in the whole folder, respecting `.gitignore` | P1 |
+| Command palette | P2 |
+| Replace in the whole folder, with a preview | P2 |
+| Go to line, go to symbol | P2 |
+
+## Terminal
+
+See [Terminal](terminal.md).
+
+| Feature | Priority |
+| --- | --- |
+| zsh in tabs, starting in the workspace folder | P1 |
+| Current folder, running command and exit status on each tab | P1 |
+| `edit FILE` in the shell opens the file in the editor | P1 |
+| Click a `file:line` in the output to open it | P2 |
+| Notification when a long command finishes in the background | P2 |
+
+## Git
+
+See [Git](git.md).
+
+| Feature | Priority |
+| --- | --- |
+| Changed files, diff, stage, unstage, commit | P1 |
+| Current branch, switch and create branches | P1 |
+| Fetch, pull, push, with ahead/behind counts | P1 |
+| Stage or discard individual hunks | P2 |
+| Merge conflict helper | P2 |
+| File history and blame | P2 |
+| Stash | P2 |
+| Commit graph | P3 |
+
+## Web development
+
+See [Languages](languages.md#web).
+
+| Feature | Priority |
+| --- | --- |
+| HTML, CSS, JavaScript, TypeScript, JSX/TSX, JSON highlighting | P1 |
+| Completion, errors, hover, go to definition, rename | P1 |
+| Run `package.json` scripts | P1 |
+| Live preview beside the code | P2 |
+| Format with Prettier, lint with ESLint | P2 |
+| Debug Node and browser code | P3 |
+
+## Python development
+
+See [Languages](languages.md#python).
+
+| Feature | Priority |
+| --- | --- |
+| Highlighting, completion, errors, hover, go to definition | P1 |
+| Find and choose the virtual environment or interpreter | P1 |
+| Run the current file | P1 |
+| Format and lint with Ruff | P1 |
+| Find and run pytest tests | P2 |
+| Debug with breakpoints | P3 |
+| Jupyter notebooks | Not planned |
+
+## Shell scripts
+
+See [Languages](languages.md#shell-scripts).
+
+| Feature | Priority |
+| --- | --- |
+| Highlighting for `.sh`, `.zsh`, `.bash`, and files with a shell `#!` line | P1 |
+| Run the script in a terminal tab | P1 |
+| Make executable | P1 |
+| ShellCheck warnings | P2 |
+| Format with shfmt | P2 |
+
+## Left out on purpose
+
+- **VS Code extensions.** They run on Node and VS Code's own API, so supporting
+  them means shipping most of what makes VS Code heavy. Language features come
+  from standard language servers instead.
+- **Other platforms.** macOS only.
+- **Remote development, Live Share and settings sync.**
+- **Languages beyond web, Python and shell.** The language server client is
+  generic, so more can be added later. Files in other languages still open as
+  plain text.
