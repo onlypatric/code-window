@@ -73,6 +73,15 @@ struct LineCommandTests {
         #expect(apply("a|") { rules.joinLines(in: $0, selection: $1) } == nil)
     }
 
+    @Test(arguments: [
+        ("<div", "<div>|</div>"), (#"<a href="x>y""#, #"<a href="x>y">|</a>"#), ("return <Foo.Bar on={go}", "return <Foo.Bar on={go}>|</Foo.Bar>"),
+        ("<br", nil), ("<img src='a' /", nil), ("Array<string", nil), ("if (a < b", nil), ("const f = () =", nil), ("</div", nil),
+    ])
+    func closesTags(before: String, after: String?) {
+        let tsx = EditingRules(language: .tsx, indentUnit: "  ", lineEnding: "\n")
+        #expect(apply(before + "|") { tsx.typing(">", in: $0, selection: $1) } == after)
+    }
+
     @Test func homeGoesToTheTextAndThenTheStart() {
         let text = "a\n    b" as NSString
         #expect(rules.home(in: text, from: 7) == 6)

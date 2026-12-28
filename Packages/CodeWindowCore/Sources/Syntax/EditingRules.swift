@@ -81,6 +81,7 @@ public struct EditingRules: Sendable {
     /// over a closing half that's already there.
     public func typing(_ typed: String, in text: NSString, selection: NSRange) -> TypingChange? {
         guard language != nil, typed.count == 1, let character = typed.first else { return nil }
+        if character == ">" { return closingTag(in: text, selection: selection) }
         let next = self.character(in: text, at: NSMaxRange(selection))
         let isClosing = Self.pairs.values.contains(character)
 
@@ -104,6 +105,34 @@ public struct EditingRules: Sendable {
            previous.isLetter || previous.isNumber || previous == character { return nil }
         return TypingChange(
             edit: TextEdit(range: selection, replacement: typed + String(closing)),
+            selection: NSRange(location: selection.location + 1, length: 0))
+    }
+
+    /// Elements that never have a closing tag.
+    private static let voidElements: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+    ]
+
+    /// Typing the `>` of an opening tag adds the closing one after the cursor,
+    /// in HTML and JSX.
+    private func closingTag(in text: NSString, selection: NSRange) -> TypingChange? {
+        guard let language, [.html, .javascript, .tsx].contains(language), selection.length == 0 else { return nil }
+        let start = text.lineRange(for: NSRange(location: selection.location, length: 0)).location
+        let before = text.substring(with: NSRange(location: start, length: selection.location - start))
+        // A name right after `<`, then attributes, whose values may hold anything.
+        let pattern = #"<([A-Za-z][\w.:-]*)(\s(?:"[^"]*"|'[^']*'|\{[^{}]*\}|[^<>"'{}])*)?$"#
+        guard let expression = try? NSRegularExpression(pattern: pattern),
+              let match = expression.firstMatch(in: before, range: NSRange(location: 0, length: before.utf16.count))
+        else { return nil }
+        let line = before as NSString
+        let name = line.substring(with: match.range(at: 1))
+        guard !line.hasSuffix("/"), !Self.voidElements.contains(name.lowercased()) else { return nil }
+        // In code, `Array<string>` is a type and not a tag.
+        if language != .html, match.range.location > 0,
+           let previous = character(in: line, at: match.range.location - 1),
+           previous.isLetter || previous.isNumber || previous == "_" || previous == "$" { return nil }
+        return TypingChange(
+            edit: TextEdit(range: selection, replacement: "></\(name)>"),
             selection: NSRange(location: selection.location + 1, length: 0))
     }
 

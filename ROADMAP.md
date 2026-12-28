@@ -38,15 +38,15 @@ web.
 - [x] ⌘X / ⌘C with nothing selected take the whole line
 - [x] Home behavior: ⌘← goes to the first non-space, then to column 1
 - [x] ⌃⇧J join lines
-- [ ] Highlight the matching bracket
-- [ ] Highlight other uses of the selected word
+- [x] Highlight the matching bracket
+- [x] Highlight other uses of the selected word
 - [ ] Trim trailing spaces and end with a newline on save
 
 ### Multiple cursors
-- [ ] ⌘D select next occurrence
-- [ ] ⇧⌘L select all occurrences
-- [ ] ⌥-click adds a cursor, ⌥⌘↑ / ⌥⌘↓ add one above or below
-- [ ] Column selection by ⌥-drag
+- [x] ⌘D select next occurrence
+- [x] ⇧⌘L select all occurrences
+- [x] ⌥-click adds a cursor, ⌥⌘↑ / ⌥⌘↓ add one above or below
+- [x] Column selection by ⌥-drag
 
 ### Split panes
 - [x] Up to 4 columns and 4 rows, mixed freely
@@ -75,8 +75,8 @@ web.
 
 ## Next: get anywhere in two keys
 
-- [ ] Command palette (⇧⌘P), listing every menu command
-- [ ] Reopen closed tab (⇧⌘T)
+- [x] Command palette (⇧⌘P), listing every menu command
+- [x] Reopen closed tab (⇧⌘T)
 - [ ] Recent folders, and reopening the last one at launch
 - [ ] Restore tabs, panes, cursor and scroll after relaunch
 - [ ] Replace in folder, with a preview
@@ -86,8 +86,9 @@ web.
 
 ## Python
 
-- [ ] Run file (⌘R), and run selected lines
-- [ ] Find and choose the virtual environment
+- [x] Run file (⌘R), with the project's virtual environment
+- [ ] Run selected lines
+- [ ] Choose a different virtual environment
 - [ ] Format and sort imports with Ruff on save
 - [ ] Parameter hints while typing a call
 - [ ] pytest: run the test at the cursor, the file, or all
@@ -106,7 +107,8 @@ web.
 - [ ] Prettier and ESLint, format on save
 - [ ] Emmet
 - [ ] Color swatches in CSS, with the system color picker
-- [ ] Close and rename HTML/JSX tags together
+- [x] Close HTML/JSX tags while typing
+- [ ] Rename both tags together
 - [ ] Image preview tabs
 - [ ] Markdown preview
 

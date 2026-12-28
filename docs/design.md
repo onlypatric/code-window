@@ -110,6 +110,9 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Delete line | ⇧⌘K |
 | New line below / above | ⌘Return / ⇧⌘Return |
 | Join lines | ⌃⇧J |
+| Select all occurrences | ⇧⌘L |
+| Add cursor above / below | ⌥⌘↑ / ⌥⌘↓, or ⌥-click |
+| Reopen closed tab | ⇧⌘T |
 | Split right / down | ⌘\\ / ⇧⌘\\ |
 | Focus another pane | ⌃⌘arrows |
 | Zoom pane | ⌃⌘Return |

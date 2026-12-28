@@ -107,6 +107,12 @@ With the Git tab open on a small repository, the app used 128 MB.
 Searching 8,000 files (94 MB on disk) for a rare word took 0.23 s, and 0.04 s for a common one,
 which stops at 2,000 matches. Release build.
 
+With multiple cursors and the bracket and word highlights in, Release build, a 1 MB
+Python file: a key press took 7 to 9 ms in the middle and 15 to 20 ms at worst, timed
+in the app over 60 presses until the window was redrawn. The highlights made no
+measurable difference. The app used 144 MB. The method isn't the one used for
+milestone 1, so compare them with care.
+
 Language tools in milestone 4, Release build, on two large open source projects. Times
 are from asking to the answer being shown, or received for symbols and completion.
 
