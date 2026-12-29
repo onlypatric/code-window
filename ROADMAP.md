@@ -70,7 +70,7 @@ web.
 - [x] Problems for files that aren't open (⌃⌘3 checks the project)
 - [ ] Marks beside the scroll bar showing where problems and matches are
 - [ ] Click a `file:line` in terminal output to jump there
-- [ ] Python traceback lines become links
+- [x] Python traceback lines become links in the Run panel
 - [ ] ShellCheck for shell scripts, ESLint for web
 
 ## Next: get anywhere in two keys
@@ -125,7 +125,8 @@ web.
 - [x] Errors and warnings from the whole project, following changes on disk
 - [x] Copy a path with line numbers (⌥⌘C), and a relative path from the explorer
 - [x] Move files by dragging, with imports updated, and drop folders from Finder
-- [ ] A list of changed files with their problems, to review one by one
+- [x] A list of changed files with their errors, to review one by one (⌃⌘5)
+- [x] Click `file:line` in the Run panel, or type it in ⌘P
 
 ## Editor comfort
 

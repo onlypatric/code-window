@@ -39,6 +39,19 @@ final class Document: Identifiable {
     @ObservationIgnored private var committed: String?
     @ObservationIgnored private var compareTask: Task<Void, Never>?
 
+    @ObservationIgnored private var wantsFirstChange = false
+
+    /// Goes to the first changed line, now or once it's known.
+    func showFirstChange() {
+        if let line = changes.starts.first {
+            let position = Position(line: max(0, min(line, (editor?.lines.count ?? 1) - 1)), character: 0)
+            show(.lines(PositionRange(start: position, end: position)))
+            wantsFirstChange = false
+        } else {
+            wantsFirstChange = true
+        }
+    }
+
     /// Reads the last committed version again.
     func loadCommitted() {
         guard state == .ready, let git = window?.git else { return }
@@ -61,6 +74,7 @@ final class Document: Identifiable {
             guard !Task.isCancelled, new != changes else { return }
             changes = new
             editor.view.gutter.needsDisplay = true
+            if wantsFirstChange, !new.isEmpty { showFirstChange() }
         }
     }
 

@@ -137,7 +137,8 @@ struct OpenQuickly: View {
 
     private func findFiles() async {
         guard let index, !query.hasPrefix("@"), !query.hasPrefix(":") else { return files = [] }
-        let found = await Self.search(query, in: index)
+        // `page.tsx:12` is a file and a line.
+        let found = await Self.search(FileReference.splitLine(from: query).name, in: index)
         if !Task.isCancelled { files = found }
     }
 
@@ -150,7 +151,7 @@ struct OpenQuickly: View {
             return
         }
         // One letter would find half of the project.
-        guard query.count > 1 else { return symbols = [] }
+        guard query.count > 1, FileReference.splitLine(from: query).line == nil else { return symbols = [] }
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled, let found = await model.intelligence?.symbols(named: query), !Task.isCancelled else { return }
         let text = query.lowercased()
@@ -182,7 +183,12 @@ struct OpenQuickly: View {
     private func open(_ item: Item) {
         close()
         switch item {
-        case .file(let path): model.open(folder.appending(path: path, directoryHint: .notDirectory))
+        case .file(let path):
+            if let line = FileReference.splitLine(from: query).line {
+                model.open(FileReference(path: path, line: line), from: folder)
+            } else {
+                model.open(folder.appending(path: path, directoryHint: .notDirectory))
+            }
         case .symbol(let symbol):
             if let url = symbol.url ?? model.selectedDocument?.url { model.go(to: Location(url: url, range: symbol.range)) }
         case .line(let line):

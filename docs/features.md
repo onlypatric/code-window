@@ -199,3 +199,16 @@ The Git tab shows what was there before.
 ⌥⌘C copies where you are as `src/lib/money.ts:3`, or `:3-9` for a selection.
 The explorer's menu copies a file's relative path.
 
+## Review
+
+⌃⌘5 lists the files changed since the last commit, the last written first, with
+lines added and removed and how many errors each has. Clicking one opens it at
+its first change and ticks it off. If the file changes again, the tick goes
+away. Ticks last as long as the window.
+
+## Places in files
+
+`a.py:3`, `src/a.ts:3-9`, `a.ts(3,9)` and Python's `File "a.py", line 3` are
+links in the Run panel. ⌘P takes `page.tsx:12` to open a file at a line, so a
+place an assistant names can be pasted in.
+

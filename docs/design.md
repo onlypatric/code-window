@@ -35,7 +35,7 @@ using system components as they are and leaving things out.
 | Area | Built with | Notes |
 | --- | --- | --- |
 | Window | `NavigationSplitView` | Sidebar and content |
-| Sidebar | System sidebar | Files, Search, Problems, Imports |
+| Sidebar | System sidebar | Files, Search, Problems, Imports, Review |
 | Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
 | Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
 | Editor | `NSTextView` | See [Architecture](architecture.md#editor) |

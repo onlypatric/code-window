@@ -12,7 +12,7 @@ struct RunPanel: View {
         VStack(spacing: 0) {
             Divider()
             header
-            OutputView(text: model.failure ?? model.output)
+            OutputView(text: model.failure ?? model.output) { window.open($0, from: model.script?.directory) }
             Divider()
             HStack(alignment: .top, spacing: 8) {
                 Text(verbatim: model.isRunning ? "›" : model.language == .bash ? "$" : ">>>")
@@ -120,6 +120,33 @@ struct RunPanel: View {
 /// What the program printed. Follows the end unless you scroll up.
 private struct OutputView: NSViewRepresentable {
     let text: String
+    /// Called for a click on something like `a.py:3`.
+    let openReference: (FileReference) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(openReference) }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var openReference: (FileReference) -> Void
+
+        init(_ openReference: @escaping (FileReference) -> Void) { self.openReference = openReference }
+
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at index: Int) -> Bool {
+            guard let found = FileReference.find(in: textView.string).first(where: { NSLocationInRange(index, $0.range) })
+            else { return false }
+            openReference(found)
+            return true
+        }
+    }
+
+    /// Makes places in files clickable, from a position on.
+    private static func addLinks(to storage: NSTextStorage, from start: Int) {
+        let string = storage.string as NSString
+        let line = string.lineRange(for: NSRange(location: min(start, string.length), length: 0)).location
+        for reference in FileReference.find(in: string.substring(from: line)) {
+            let range = NSRange(location: reference.range.location + line, length: reference.range.length)
+            storage.addAttribute(.link, value: "reference", range: range)
+        }
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
@@ -129,11 +156,13 @@ private struct OutputView: NSViewRepresentable {
             textView.drawsBackground = false
             textView.usesFindBar = true
             textView.textContainerInset = NSSize(width: 7, height: 4)
+            textView.delegate = context.coordinator
         }
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.openReference = openReference
         guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
         let visible = scrollView.contentView.bounds
         let isAtEnd = visible.maxY >= textView.frame.height - 20
@@ -144,6 +173,9 @@ private struct OutputView: NSViewRepresentable {
             textView.textStorage?.append(NSAttributedString(string: String(text.dropFirst(old.count)), attributes: attributes))
         } else {
             textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: attributes))
+        }
+        if let storage = textView.textStorage {
+            Self.addLinks(to: storage, from: text.hasPrefix(old) ? (old as NSString).length : 0)
         }
         if isAtEnd { textView.scrollToEndOfDocument(nil) }
     }

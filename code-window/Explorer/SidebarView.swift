@@ -29,6 +29,8 @@ struct SidebarView: View {
                 SearchPanel(window: model, model: model.search)
             } else if model.sidebarSection == .imports, model.folder != nil {
                 ImportsPanel(window: model, model: model.imports)
+            } else if model.sidebarSection == .review, model.folder != nil {
+                ReviewPanel(window: model)
             } else if model.sidebarSection == .problems {
                 ProblemsPanel(window: model)
             } else {

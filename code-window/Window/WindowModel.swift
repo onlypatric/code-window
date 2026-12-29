@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import GitClient
 import LanguageClient
 import SwiftUI
 import Syntax
@@ -7,7 +8,7 @@ import Workspace
 
 /// The lists the sidebar can show.
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case files, search, problems, imports
+    case files, search, problems, imports, review
 
     var id: Self { self }
 
@@ -17,6 +18,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .search: "Search"
         case .problems: "Problems"
         case .imports: "Imports"
+        case .review: "Review"
         }
     }
 
@@ -26,6 +28,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .search: "magnifyingglass"
         case .problems: "exclamationmark.triangle"
         case .imports: "point.3.connected.trianglepath.dotted"
+        case .review: "checklist"
         }
     }
 
@@ -35,7 +38,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .files: "No Folder Open"
         case .search: "Nothing to Search"
         case .problems: "No Problems"
-        case .imports: "No Folder Open"
+        case .imports, .review: "No Folder Open"
         }
     }
 
@@ -46,6 +49,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .search: "2"
         case .problems: "3"
         case .imports: "4"
+        case .review: "5"
         }
     }
 }
@@ -319,6 +323,68 @@ final class WindowModel {
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    // What has been looked at, with when the file had last changed by then.
+    private var reviewed: [String: Date] = [:]
+
+    func url(of file: FileChange) -> URL? { git?.url(of: file) }
+
+    private static func modified(_ url: URL) -> Date {
+        (try? FileManager.default.attributesOfItem(atPath: url.plainPath)[.modificationDate] as? Date) ?? .distantPast
+    }
+
+    /// The changed files, the last one written first.
+    var filesToReview: [FileChange] {
+        guard let git else { return [] }
+        return git.state.changes.map { ($0, Self.modified(git.url(of: $0))) }
+            .sorted { $0.1 > $1.1 }.map(\.0)
+    }
+
+    /// A file that changes again has to be looked at again.
+    func isReviewed(_ file: FileChange) -> Bool {
+        guard let url = url(of: file), let seen = reviewed[file.path] else { return false }
+        return seen == Self.modified(url)
+    }
+
+    func setReviewed(_ file: FileChange, _ isReviewed: Bool) {
+        reviewed[file.path] = isReviewed ? url(of: file).map(Self.modified) : nil
+    }
+
+    /// Opens a changed file at its first change.
+    func review(_ file: FileChange) {
+        guard let url = url(of: file) else { return }
+        // There's nothing left to open, only to read in the Git tab.
+        guard file.kind != .deleted else { return openGit() }
+        setReviewed(file, true)
+        open(url, asPreview: true)
+        documents.first { $0.url == url }?.showFirstChange()
+    }
+
+    /// How many errors each file has, by full path.
+    var errorCounts: [String: Int] {
+        var counts: [String: Int] = [:]
+        for problem in problemsElsewhere where problem.severity == .error {
+            if let folder { counts[folder.plainPath + "/" + problem.path, default: 0] += 1 }
+        }
+        for document in documents {
+            let count = document.problems.count { $0.severity == .error }
+            if count > 0 { counts[document.url.plainPath] = count }
+        }
+        return counts
+    }
+
+    /// Opens a place that a program's output or an assistant named.
+    func open(_ reference: FileReference, from directory: URL?) {
+        var path = reference.path
+        if path.hasPrefix("@"), !path.hasPrefix("@/") { path.removeFirst() }
+        let url = path.hasPrefix("/")
+            ? URL(filePath: path, directoryHint: .notDirectory)
+            : (directory ?? folder)?.appending(path: path, directoryHint: .notDirectory).standardizedFileURL
+        guard let url, FileManager.default.fileExists(atPath: url.plainPath) else { return NSSound.beep() }
+        let position = Position(line: max(0, reference.line - 1), character: max(0, reference.column - 1))
+        open(url, showing: .lines(PositionRange(start: position, end: position)))
+        selected.map(activate)
     }
 
     /// Moves the cursor to the next or previous block of changed lines.
