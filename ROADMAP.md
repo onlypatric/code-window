@@ -155,6 +155,18 @@ web.
 - [ ] Keep a timing log in debug builds, so slowdowns are noticed
 - [ ] Check memory after closing windows and panes
 
+## Maybe: see the shape of the code
+
+Is a tree of folders the right way to look at a project that an AI writes? In a
+Next.js app the structure that matters is pages using files, which use other
+files and packages.
+
+- [ ] A map of the project drawn from the import graph, from routes down to
+      packages
+- [ ] What changed and what has errors, lit up on the map
+- [ ] Other ways to look at it, perhaps even in 3D
+- [ ] Decide whether a map replaces the file tree or only sits beside it
+
 ## Left out on purpose
 
 VS Code extensions, other platforms, remote development, settings sync,
