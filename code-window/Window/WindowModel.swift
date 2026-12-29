@@ -316,6 +316,8 @@ final class WindowModel {
     private(set) var zoomedPaneID: Pane.ID?
     /// A tab or file being dragged, and where it would go.
     var drag: PaneDrag?
+    /// Shows a folder, in this window if it has none, or else in another.
+    @ObservationIgnored var openProject: ((URL) -> Void)?
     /// Where panes and tabs are on screen, for dropping onto them.
     @ObservationIgnored let anchors = PaneAnchors()
     /// The one tab that the next previewed file replaces.
@@ -1023,19 +1025,88 @@ final class WindowModel {
     func finishRenaming(_ url: URL, to name: String?) {
         guard renaming == url else { return }
         renaming = nil
-        guard let name else { return }
-        perform {
-            let newURL = try FileOperations.rename(url, to: name)
-            guard newURL != url else { return }
-            for document in documents where document.url.isInside(url) {
-                let rest = document.url.plainPath.dropFirst(url.plainPath.count)
-                document.fileDidMove(to: URL(filePath: newURL.plainPath + rest, directoryHint: .notDirectory))
-            }
-            Task {
-                await reveal(url.deletingLastPathComponent())
-                explorerSelection = newURL
-            }
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != url.lastPathComponent
+        else { return }
+        let parent = url.deletingLastPathComponent()
+        let target = parent.appending(path: name, directoryHint: .notDirectory)
+        Task {
+            await relocate(url, to: target) { try FileOperations.rename(url, to: name) }
+            await reveal(parent)
         }
+    }
+
+    /// The folder a drag is over in the explorer.
+    var dropFolder: URL?
+
+    /// Moves files and folders that were dragged into a folder of the project,
+    /// or copies ones that come from outside it.
+    func drop(_ urls: [URL], into target: URL, movingOutsiders: Bool) {
+        guard let folder else { return }
+        let inside = urls.filter { $0.isInside(folder) && FileOperations.canMove($0, into: target) }
+        let outside = urls.filter { !$0.isInside(folder) }
+        guard !inside.isEmpty || !outside.isEmpty else { return }
+        guard inside.isEmpty || confirmMove(inside, into: target) else { return }
+        Task {
+            for url in inside {
+                let destination = target.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
+                await relocate(url, to: destination) { try FileOperations.move(url, into: target) }
+            }
+            for url in outside {
+                perform {
+                    _ = try movingOutsiders ? FileOperations.move(url, into: target) : FileOperations.copy(url, into: target)
+                }
+            }
+            for parent in Set(inside.map { $0.deletingLastPathComponent() }) { await reveal(parent) }
+            await reveal(target)
+        }
+    }
+
+    /// A drag is easy to make by accident, so moving asks first.
+    private func confirmMove(_ urls: [URL], into target: URL) -> Bool {
+        let key = "movesWithoutAsking"
+        if UserDefaults.standard.bool(forKey: key) { return true }
+        let alert = NSAlert()
+        let name = urls.count == 1 ? urls[0].lastPathComponent : String(localized: "\(urls.count) items")
+        alert.messageText = String(localized: "Move “\(name)” into “\(target.lastPathComponent)”?")
+        alert.informativeText = String(localized: "JavaScript and TypeScript imports that point to it are updated too.")
+        alert.addButton(withTitle: String(localized: "Move"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.showsSuppressionButton = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        if alert.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: key) }
+        return true
+    }
+
+    /// Renames or moves something, keeping open tabs and imports pointing at it.
+    private func relocate(_ old: URL, to new: URL, by action: () throws -> URL) async {
+        // The server has to be asked while everything is still in its place.
+        var updates: WorkspaceEdit?
+        if let intelligence, !FileManager.default.fileExists(atPath: new.plainPath), let sample = await Self.codeFile(in: old) {
+            updates = await intelligence.importUpdates(moving: old, to: new, sample: sample)
+        }
+        func moved(_ url: URL) -> URL {
+            guard url.isInside(old) else { return url }
+            return URL(filePath: new.plainPath + url.plainPath.dropFirst(old.plainPath.count), directoryHint: .notDirectory)
+        }
+        perform {
+            let result = try action()
+            guard result != old else { return }
+            for document in documents where document.url.isInside(old) { document.fileDidMove(to: moved(document.url)) }
+            explorerSelection = result
+            guard let updates, !updates.edits.isEmpty else { return }
+            // The server named the files by where they were.
+            let edits = Dictionary(updates.edits.map { (moved($0.key), $0.value) }, uniquingKeysWith: +)
+            let clean = documents.filter { edits[$0.url] != nil && !$0.isDirty }
+            try apply(WorkspaceEdit(edits: edits))
+            for document in clean where document.isDirty { save(document) }
+        }
+    }
+
+    /// A JavaScript or TypeScript file that is, or is inside, what's moving.
+    @concurrent
+    private nonisolated static func codeFile(in url: URL) async -> URL? {
+        if ImportGraph.isCode(url.lastPathComponent) { return url }
+        return FileIndex.paths(in: url).first(where: ImportGraph.isCode).map { url.appending(path: $0, directoryHint: .notDirectory) }
     }
 
     func duplicate(_ url: URL) {

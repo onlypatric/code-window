@@ -39,6 +39,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         super.init()
 
         textView.setUp()
+        textView.fileDrops = { [weak document] in document?.window }
         storage.setAttributedString(NSAttributedString(
             string: text, attributes: CodeTextView.attributes(font: EditorSettings.shared.font)))
         textView.typingAttributes = CodeTextView.attributes(font: EditorSettings.shared.font)

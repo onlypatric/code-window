@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import Workspace
 
 /// The panes, side by side and above one another.
@@ -29,6 +30,7 @@ struct EditorArea: View {
             .coordinateSpace(.named(Self.space))
         }
         .background(Color(nsColor: SyntaxTheme.background))
+        .onDrop(of: [.fileURL], delegate: ContentDrop(model: model))
     }
 
     fileprivate static let space = "panes"

@@ -117,6 +117,11 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
         view.send(txt: "\u{15}" + typed + "\r")
     }
 
+    /// Puts text at the prompt without running it.
+    func type(_ text: String) {
+        view.send(txt: text)
+    }
+
     private func becomeReady() {
         guard !isReady else { return }
         isReady = true

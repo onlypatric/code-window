@@ -159,3 +159,17 @@ build output. Relative imports and the `paths` and `baseUrl` of `tsconfig.json`
 are followed; packages are left out, including a monorepo's own. "Nothing
 imports" is a list to check, not to delete from: a file can be started by a tool
 the editor doesn't know.
+
+## Dragging
+
+| What you drag | Where | What happens |
+| --- | --- | --- |
+| A file or folder of the project | A folder in the sidebar, or the space below the tree | It moves there, after a question. JavaScript and TypeScript imports are updated |
+| A file or folder from Finder | The sidebar | It's copied there; with ⌘ held, moved. Nothing is overwritten |
+| A file | A pane | It opens there; near an edge, in a new split |
+| A folder | An editor pane | It opens as a project, in a new window if this one has a folder |
+| A file or folder | A terminal | Its path is typed at the prompt |
+
+Renaming updates imports too. Moves can't be undone with ⌘Z; drag back instead.
+Imports are only updated in a trusted folder with the TypeScript tools installed.
+

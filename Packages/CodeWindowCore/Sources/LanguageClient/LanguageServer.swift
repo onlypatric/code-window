@@ -99,7 +99,7 @@ public final class LanguageServer: Sendable {
         "workspace": [
             "configuration": true, "workspaceFolders": true, "didChangeConfiguration": ["dynamicRegistration": true],
             "didChangeWatchedFiles": ["dynamicRegistration": true], "diagnostics": ["refreshSupport": true],
-            "workspaceEdit": ["documentChanges": true], "symbol": [:],
+            "workspaceEdit": ["documentChanges": true], "symbol": [:], "fileOperations": ["willRename": true],
         ],
         "textDocument": [
             "synchronization": ["didSave": true],
@@ -169,6 +169,15 @@ public final class LanguageServer: Sendable {
     public func close(_ url: URL) {
         guard versions.withLock({ $0.removeValue(forKey: url.uri) }) != nil else { return }
         connection.notify("textDocument/didClose", DocumentParams(textDocument: Document(uri: url.uri)))
+    }
+
+    /// The changes that keep imports working when a file or folder moves.
+    public func willMove(_ old: URL, to new: URL) async throws -> WorkspaceEdit? {
+        guard capabilities["workspace"]?["fileOperations"]?["willRename"] != nil else { return nil }
+        struct File: Encodable { let oldUri: String; let newUri: String }
+        struct Params: Encodable { let files: [File] }
+        return try await connection.request(
+            "workspace/willRenameFiles", Params(files: [File(oldUri: old.uri, newUri: new.uri)]), as: WorkspaceEdit?.self)
     }
 
     public enum FileEvent: Int, Codable, Sendable { case created = 1, changed, deleted }

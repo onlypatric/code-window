@@ -1,5 +1,6 @@
 import GitClient
 import SwiftUI
+import UniformTypeIdentifiers
 import Syntax
 import Workspace
 
@@ -11,10 +12,21 @@ struct FileExplorer: View {
     var body: some View {
         ScrollViewReader { proxy in
             List(selection: $model.explorerSelection) {
-                Section(root.item.name) {
+                Section {
                     ForEach(root.children ?? []) { node in
                         FileTreeRow(node: node, model: model)
                     }
+                    // Between or below the top rows means the project's folder.
+                    .onInsert(of: [.fileURL]) { _, _ in
+                        let urls = DroppedFiles.urls(), moving = NSEvent.modifierFlags.contains(.command)
+                        Task { model.drop(urls, into: root.item.url, movingOutsiders: moving) }
+                    }
+                } header: {
+                    Text(verbatim: root.item.name)
+                        .foregroundStyle(model.dropFolder == root.item.url ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                        .onDrop(of: [.fileURL], delegate: FolderDrop(model: model, folder: root.item.url))
                 }
             }
             .listStyle(.sidebar)
@@ -91,12 +103,16 @@ private struct FileLabel: View {
             if !item.isDirectory { model.open(item.url) }
         })
         .contextMenu { FileMenu(item: item, model: model) }
-        // A file can be dragged onto a pane, to open it there.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 8)
-                .onChanged { _ in if !item.isDirectory { model.dragMoved(.file(item.url)) } }
-                .onEnded { _ in if !item.isDirectory { model.dragEnded() } },
-            isEnabled: model.renaming != item.url)
+        // The real file or folder goes along, so other apps take it too.
+        .itemProvider { NSItemProvider(object: item.url as NSURL) }
+        // A drop on a file means the folder it's in.
+        .onDrop(of: [.fileURL], delegate: FolderDrop(
+            model: model, folder: item.isDirectory ? item.url : item.url.deletingLastPathComponent()))
+        .background {
+            if item.isDirectory, model.dropFolder == item.url {
+                RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.3)).padding(.horizontal, -4)
+            }
+        }
     }
 }
 

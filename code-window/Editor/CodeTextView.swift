@@ -273,6 +273,47 @@ final class CodeTextView: NSTextView {
         return super.resignFirstResponder()
     }
 
+    // MARK: Dropped files
+
+    /// The window, which opens what's dropped. Without this the text view
+    /// would type the path into the file.
+    var fileDrops: (() -> WindowModel?)?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let urls = DroppedFiles.urls(on: sender.draggingPasteboard)
+        guard !urls.isEmpty, let model = fileDrops?() else { return super.draggingEntered(sender) }
+        model.filesDragged(urls, over: window)
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let urls = DroppedFiles.urls(on: sender.draggingPasteboard)
+        guard !urls.isEmpty, let model = fileDrops?() else { return super.draggingUpdated(sender) }
+        model.filesDragged(urls, over: window)
+        return .copy
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        fileDrops?()?.filesDragEnded()
+        super.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        DroppedFiles.urls(on: sender.draggingPasteboard).isEmpty ? super.prepareForDragOperation(sender) : true
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let urls = DroppedFiles.urls(on: sender.draggingPasteboard)
+        guard !urls.isEmpty, let model = fileDrops?() else { return super.performDragOperation(sender) }
+        model.filesDropped(urls, over: window)
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        if let sender, !DroppedFiles.urls(on: sender.draggingPasteboard).isEmpty { return }
+        super.concludeDragOperation(sender)
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         // The commands are about what was clicked, not where the cursor was.
         if let index = character(at: convert(event.locationInWindow, from: nil)), !NSLocationInRange(index, selectedRange()) {

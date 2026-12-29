@@ -50,4 +50,34 @@ struct FileOperationsTests {
         let mode = try FileManager.default.attributesOfItem(atPath: file.plainPath)[.posixPermissions] as? Int
         #expect(mode == 0o750)
     }
+
+    @Test func movesWithoutOverwriting() throws {
+        let folder = try TemporaryFolder()
+        let file = try folder.addFile("a/note.txt", "one")
+        try folder.addFile("b/note.txt", "two")
+        let target = try folder.addFolder("c")
+
+        #expect(throws: FileOperations.Failure.alreadyExists("note.txt")) {
+            try FileOperations.move(file, into: folder.url.appending(path: "b"))
+        }
+        let moved = try FileOperations.move(file, into: target)
+        #expect(try String(contentsOf: moved, encoding: .utf8) == "one")
+        #expect(!FileManager.default.fileExists(atPath: file.plainPath))
+    }
+
+    @Test func refusesToMoveAFolderIntoItself() throws {
+        let folder = try TemporaryFolder()
+        let outer = try folder.addFolder("outer")
+        let inner = try folder.addFolder("outer/inner")
+        #expect(!FileOperations.canMove(outer, into: inner))
+        #expect(!FileOperations.canMove(inner, into: outer))
+        #expect(throws: FileOperations.Failure.intoItself("outer")) { try FileOperations.move(outer, into: inner) }
+    }
+
+    @Test func copiesUnderANumberWhenTheNameIsTaken() throws {
+        let folder = try TemporaryFolder()
+        let file = try folder.addFile("note.txt", "one")
+        let copy = try FileOperations.copy(file, into: folder.url)
+        #expect(copy.lastPathComponent == "note 2.txt")
+    }
 }

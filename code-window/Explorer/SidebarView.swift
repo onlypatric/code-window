@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The sidebar: a row of icons to choose a section, and the section below it.
 struct SidebarView: View {
@@ -32,6 +33,7 @@ struct SidebarView: View {
                 ProblemsPanel(window: model)
             } else {
                 EmptySection(section: model.sidebarSection)
+                    .onDrop(of: [.fileURL], delegate: ContentDrop(model: model))
             }
         }
     }

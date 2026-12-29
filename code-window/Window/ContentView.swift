@@ -1,5 +1,6 @@
 import GitClient
 import SwiftUI
+import Workspace
 
 extension EnvironmentValues {
     /// Asks for a folder and shows it in this window, or in a new one if this
@@ -17,6 +18,11 @@ struct OpenFolderAction {
         panel.canChooseFiles = false
         panel.prompt = String(localized: "Open")
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(url)
+    }
+
+    func open(_ url: URL) {
+        let url = URL(filePath: url.plainPath, directoryHint: .isDirectory)
         if let window, window.wrappedValue == nil {
             window.wrappedValue = url
         } else {
@@ -75,6 +81,7 @@ struct ContentView: View {
         .focusedSceneValue(\.openFolder, openFolder)
         .task(id: folder) { await model.follow(folder) }
         .task { reopenLastFolder() }
+        .onAppear { model.openProject = { openFolder.open($0) } }
         .background { PaneClickMonitor(model: model) }
         .onDisappear { model.windowDidClose() }
     }

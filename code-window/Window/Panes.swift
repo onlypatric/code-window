@@ -86,9 +86,44 @@ extension WindowModel {
         }
     }
 
-    private func dropTarget(for item: PaneDrag.Item) -> PaneDrag.Target? {
-        guard let event = NSApp.currentEvent, let window = event.window else { return nil }
-        let point = event.locationInWindow
+    // MARK: Files and folders dragged from the explorer or Finder
+
+    /// Shows where they would land.
+    func filesDragged(_ urls: [URL], over window: NSWindow?) {
+        guard let first = urls.first else { return }
+        var target = dropTarget(for: .file(first), window: window)
+        // A folder opens as a project, wherever in the pane it's let go.
+        if urls.contains(where: \.isFolder) { target?.place = .center }
+        let new = PaneDrag(item: .file(first), target: target)
+        if drag != new { drag = new }
+    }
+
+    func filesDragEnded() {
+        drag = nil
+    }
+
+    /// Folders open as projects, and files in the pane they're dropped on.
+    func filesDropped(_ urls: [URL], over window: NSWindow?) {
+        filesDragged(urls, over: window)
+        let target = drag?.target
+        drag = nil
+        // As in Terminal, what's dropped on a shell is typed as its path.
+        if let target, target.place == .center, let session = panes[target.paneID]?.selected?.terminal {
+            session.type(urls.map { ShellCommand.quote($0.plainPath) }.joined(separator: " ") + " ")
+            return activate(.terminal(session))
+        }
+        for url in urls where url.isFolder { openProject?(url) }
+        let files = urls.filter { !$0.isFolder }
+        guard let target, let pane = panes[target.paneID], let first = files.first else { return }
+        open(first, at: target.place, of: pane)
+        // The others join it.
+        for url in files.dropFirst() { open(url) }
+    }
+
+    private func dropTarget(for item: PaneDrag.Item, window: NSWindow? = nil) -> PaneDrag.Target? {
+        // A drag from the system has no event of its own to ask.
+        guard let window = window ?? NSApp.currentEvent?.window else { return nil }
+        let point = window.mouseLocationOutsideOfEventStream
         guard let id = anchors.pane(at: point, in: window), let pane = panes[id],
               let frame = PaneAnchors.frame(of: anchors.panes.object(forKey: id as NSUUID))
         else { return nil }

@@ -23,6 +23,7 @@ You're welcome to read the code, use it or fork it under the
   type, and shows the output under the editor. No terminal needed
 - Shows the import tree of a JavaScript or TypeScript project: what a file
   imports, what uses it, routes, import circles and unused files
+- Moves files and folders by dragging them, updating the imports that point to them
 - Brings back your tabs and splits when you reopen a folder
 - Runs zsh in terminal tabs
 - Has a Git tab with a graph, for committing, branching, merging and conflicts

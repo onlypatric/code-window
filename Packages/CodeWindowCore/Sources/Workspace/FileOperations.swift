@@ -6,6 +6,7 @@ public enum FileOperations {
     public enum Failure: LocalizedError, Equatable {
         case invalidName(String)
         case alreadyExists(String)
+        case intoItself(String)
 
         public var errorDescription: String? {
             switch self {
@@ -13,6 +14,8 @@ public enum FileOperations {
                 String(localized: "“\(name)” can’t be used as a name.")
             case .alreadyExists(let name):
                 String(localized: "“\(name)” already exists in this folder.")
+            case .intoItself(let name):
+                String(localized: "“\(name)” can’t go inside itself.")
             }
         }
     }
@@ -44,6 +47,33 @@ public enum FileOperations {
         let onlyCaseChanges = name.lowercased() == url.lastPathComponent.lowercased()
         if exists(target), !onlyCaseChanges { throw Failure.alreadyExists(name) }
         try FileManager.default.moveItem(at: url, to: target)
+        return target
+    }
+
+    /// Whether moving something into a folder would change anything.
+    public static func canMove(_ url: URL, into folder: URL) -> Bool {
+        !folder.isInside(url) && url.deletingLastPathComponent().plainPath != folder.plainPath
+    }
+
+    /// Moves a file or folder into another folder and returns where it is now.
+    public static func move(_ url: URL, into folder: URL) throws -> URL {
+        let name = url.lastPathComponent
+        guard !folder.isInside(url) else { throw Failure.intoItself(name) }
+        let target = folder.appending(path: name, directoryHint: .notDirectory)
+        guard url.deletingLastPathComponent().plainPath != folder.plainPath else { return target }
+        guard !exists(target) else { throw Failure.alreadyExists(name) }
+        try FileManager.default.moveItem(at: url, to: target)
+        return target
+    }
+
+    /// Copies a file or folder into a folder, under a number if the name is taken.
+    public static func copy(_ url: URL, into folder: URL) throws -> URL {
+        guard !folder.isInside(url) else { throw Failure.intoItself(url.lastPathComponent) }
+        var target = folder.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
+        if exists(target) {
+            target = unusedURL(in: folder, base: url.deletingPathExtension().lastPathComponent, fileExtension: url.pathExtension)
+        }
+        try FileManager.default.copyItem(at: url, to: target)
         return target
     }
 

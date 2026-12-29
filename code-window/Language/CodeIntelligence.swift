@@ -241,6 +241,31 @@ final class CodeIntelligence {
         }
     }
 
+    /// The changes that keep JavaScript and TypeScript imports working when
+    /// something moves. Ask before moving it.
+    /// - Parameter sample: A code file that moves, which tells the server
+    ///   which project is meant when none is open.
+    func importUpdates(moving old: URL, to new: URL, sample: URL) async -> WorkspaceEdit? {
+        start(.typescript)
+        servers[.typescript]?.stopTask?.cancel()
+        // Starting takes a moment. A missing server never arrives.
+        for _ in 0..<200 where servers[.typescript] != nil && servers[.typescript]?.server == nil {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard let server = servers[.typescript]?.server else { return nil }
+        let isAnyOpen = files.values.contains { $0.kinds.contains(.typescript) }
+        if !isAnyOpen, let (_, language) = ServerKind.servers(forFile: sample.lastPathComponent),
+           let text = try? String(contentsOf: sample, encoding: .utf8) {
+            server.open(sample, language: language, text: text)
+        }
+        let edit = try? await server.willMove(old, to: new)
+        if !isAnyOpen {
+            server.close(sample)
+            stopLater(.typescript)
+        }
+        return edit
+    }
+
     // MARK: Problems
 
     /// Asks for the problems of a file, after a pause in typing.
