@@ -5,12 +5,16 @@ public enum TextFilter {
     /// The program's output, or nil if it failed.
     @concurrent
     public static func run(
-        _ input: String, through program: URL, _ arguments: [String], in directory: URL, environment: [String: String]
+        _ input: String, through program: URL, _ arguments: [String], in directory: URL, environment: [String: String],
+        allowsFailure: Bool = false
     ) async -> String? {
-        apply(input, program, arguments, directory, environment)
+        apply(input, program, arguments, directory, environment, allowsFailure: allowsFailure)
     }
 
-    static func apply(_ input: String, _ program: URL, _ arguments: [String], _ directory: URL, _ environment: [String: String]) -> String? {
+    static func apply(
+        _ input: String, _ program: URL, _ arguments: [String], _ directory: URL, _ environment: [String: String],
+        allowsFailure: Bool = false
+    ) -> String? {
         let process = Process(), inward = Pipe(), outward = Pipe()
         process.executableURL = program
         process.arguments = arguments
@@ -28,7 +32,9 @@ public enum TextFilter {
         }
         let output = (try? outward.fileHandleForReading.readToEnd()) ?? Data()
         process.waitUntilExit()
-        guard process.terminationStatus == 0, !output.isEmpty || input.isEmpty else { return nil }
+        // Linters end with 1 when they found something.
+        guard process.terminationStatus == 0 || allowsFailure && process.terminationStatus == 1,
+              !output.isEmpty || input.isEmpty else { return nil }
         return String(data: output, encoding: .utf8)
     }
 }

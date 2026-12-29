@@ -98,6 +98,7 @@ struct ProblemIcon: View {
         switch severity {
         case .error: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("Error")
         case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityLabel("Warning")
+        case .suggestion: Image(systemName: "lightbulb.fill").foregroundStyle(.green).accessibilityLabel("Suggestion")
         case .hint: Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityLabel("Hint")
         }
     }

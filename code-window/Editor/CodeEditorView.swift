@@ -109,7 +109,7 @@ final class OverviewView: NSView {
         for line in document.changes.removedBefore { mark(line, .systemRed) }
         // Errors are drawn last, so they're never hidden.
         for problem in document.problems.sorted(by: { $0.severity.rawValue > $1.severity.rawValue }) where problem.severity != .hint {
-            mark(editor.lines.line(at: problem.range.location), problem.severity == .error ? .systemRed : .systemYellow)
+            mark(editor.lines.line(at: problem.range.location), problem.severity == .error ? .systemRed : problem.severity == .warning ? .systemYellow : .systemGreen)
         }
     }
 }
@@ -147,7 +147,7 @@ final class GutterView: NSView {
         var severities: [Int: Problem.Severity] = [:]
         for problem in editor.document?.problems ?? [] where problem.severity != .hint {
             let line = editor.lines.line(at: problem.range.location)
-            if severities[line] != .error { severities[line] = problem.severity }
+            if severities[line].map({ problem.severity.rawValue < $0.rawValue }) ?? true { severities[line] = problem.severity }
         }
 
         let changes = editor.document?.changes ?? LineChanges()
@@ -179,7 +179,7 @@ final class GutterView: NSView {
                 wedge.fill()
             }
             if let severity {
-                (severity == .error ? NSColor.systemRed : .systemYellow).setFill()
+                (severity == .error ? NSColor.systemRed : severity == .warning ? .systemYellow : .systemGreen).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 3, y: y - 2.5, width: 5, height: 5)).fill()
             }
         }

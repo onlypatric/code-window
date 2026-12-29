@@ -76,3 +76,55 @@ public struct CheckedProblem: Hashable, Sendable {
                               severity: severity, message: message, code: code)
     }
 }
+
+/// What ESLint says about one file as it's being written.
+public struct LintMessage: Equatable, Sendable {
+    public struct Fix: Equatable, Sendable {
+        public var title: String
+        /// In UTF-16 units of the text that was checked.
+        public var range: NSRange
+        public var text: String
+        /// The rule's own fix, which keeps what the code does. A suggestion may not.
+        public var isSafe: Bool
+    }
+
+    /// Counted from 1; the end is just after the last character.
+    public var line, column, endLine, endColumn: Int
+    public var isError: Bool
+    public var message: String
+    public var rule: String
+    /// The first is the rule's own fix, if it has one.
+    public var fixes: [Fix]
+
+    private struct Report: Decodable {
+        struct Message: Decodable {
+            struct Change: Decodable { let range: [Int]; let text: String }
+            struct Suggestion: Decodable { let desc: String?; let fix: Change? }
+            let line, column, endLine, endColumn: Int?
+            let severity: Int
+            let message: String
+            let ruleId: String?
+            let fix: Change?
+            let suggestions: [Suggestion]?
+        }
+        let messages: [Message]
+    }
+
+    /// Reads `eslint -f json` for a single file.
+    public static func parse(_ output: String) -> [LintMessage]? {
+        guard let start = output.firstIndex(of: "["),
+              let reports = try? JSONDecoder().decode([Report].self, from: Data(output[start...].utf8)) else { return nil }
+        return reports.flatMap(\.messages).map { message in
+            func fix(_ change: Report.Message.Change?, _ title: String, isSafe: Bool = false) -> Fix? {
+                guard let change, change.range.count == 2, change.range[0] <= change.range[1] else { return nil }
+                return Fix(title: title, range: NSRange(location: change.range[0], length: change.range[1] - change.range[0]), text: change.text, isSafe: isSafe)
+            }
+            let own = fix(message.fix, "Fix: " + message.message, isSafe: true)
+            let others = (message.suggestions ?? []).compactMap { fix($0.fix, $0.desc ?? message.message) }
+            let line = message.line ?? 1, column = message.column ?? 1
+            return LintMessage(line: line, column: column, endLine: message.endLine ?? line, endColumn: message.endColumn ?? column + 1,
+                               isError: message.severity > 1, message: message.message, rule: message.ruleId ?? "",
+                               fixes: [own].compactMap(\.self) + others)
+        }
+    }
+}

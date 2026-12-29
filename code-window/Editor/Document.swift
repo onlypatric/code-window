@@ -85,6 +85,8 @@ final class Document: Identifiable {
 
     /// What the language servers found, in the order of the text.
     var problems: [Problem] = []
+    /// ESLint has looked at it, so its saved results aren't shown too.
+    var isLinted = false
     /// The functions, classes and so on, for the breadcrumb and outline.
     var symbols: [Symbol] = []
     /// Goes up with each change, so they're read again.

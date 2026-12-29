@@ -191,6 +191,7 @@ private struct DocumentView: View {
             if let editor = document.editor {
                 VStack(spacing: 0) {
                     Breadcrumb(window: model, document: document)
+                        .task(id: document.changeCount) { await model.lint(document) }
                     TabContent(view: (document.source ?? editor).view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
                 }
             }

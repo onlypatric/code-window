@@ -310,9 +310,11 @@ final class WindowModel {
         guard let folder else { return [] }
         // A language server reports these files itself, and is newer.
         let live = Set(documents.filter { intelligence?.canAnswer($0) == true }.map { $0.url.plainPath })
+        let linted = Set(documents.filter(\.isLinted).map { $0.url.plainPath })
         return checker.problems.filter { problem in
             // Linters have no server here, so theirs always show.
             let isServers = problem.code.hasPrefix("TS") || problem.path.hasSuffix(".py") || problem.path.hasSuffix(".pyi")
+            if !isServers, !problem.code.hasPrefix("SC") { return !linted.contains(folder.plainPath + "/" + problem.path) }
             return !isServers || !live.contains(folder.plainPath + "/" + problem.path)
         }
     }
@@ -333,7 +335,7 @@ final class WindowModel {
             add(folder.plainPath + "/" + problem.path, problem.severity == .error ? .error : .warning)
         }
         for document in documents {
-            for problem in document.problems where problem.severity != .hint { add(document.url.plainPath, problem.severity) }
+            for problem in document.problems where problem.severity == .error || problem.severity == .warning { add(document.url.plainPath, problem.severity) }
         }
         return marks
     }
@@ -1483,8 +1485,9 @@ final class WindowModel {
         let selection = editor.textView.selectedRange(), line = (editor.textView.string as NSString).lineRange(for: selection)
         func touches(_ range: NSRange) -> Bool { range.location <= NSMaxRange(selection) && NSMaxRange(range) >= selection.location }
         // Exactly at the cursor, or else anywhere on the line.
-        var problems = document.problems.filter { touches($0.range) }
-        if problems.isEmpty { problems = document.problems.filter { NSLocationInRange($0.range.location, line) } }
+        var found = document.problems.filter { touches($0.range) }
+        if found.isEmpty { found = document.problems.filter { NSLocationInRange($0.range.location, line) } }
+        let problems = found
         Task { [weak self] in
             let fixes = await self?.intelligence?.fixes(document, for: problems) ?? []
             let menu = NSMenu()
@@ -1496,10 +1499,84 @@ final class WindowModel {
                     }
                 })
             }
-            if fixes.isEmpty { menu.addItem(withTitle: String(localized: "No Fixes"), action: nil, keyEquivalent: "") }
+            for problem in problems {
+                for fix in problem.fixes {
+                    menu.addItem(MenuAction.item(fix.title) { self?.apply([fix], of: problem.revision, in: document) })
+                }
+            }
+            if menu.items.isEmpty { menu.addItem(withTitle: String(localized: "No Fixes"), action: nil, keyEquivalent: "") }
             guard let place = editor.textView.rect(of: problems.first?.range.location ?? selection.location) else { return }
             menu.popUp(positioning: nil, at: NSPoint(x: place.minX, y: place.maxY + 4), in: editor.textView)
         }
+    }
+
+    /// Makes a linter's changes, unless the text has moved on since it looked.
+    func apply(_ fixes: [LintMessage.Fix], of revision: Int, in document: Document) {
+        guard let editor = document.source, editor.revision == revision else { return NSSound.beep() }
+        var end = 0
+        let edits = fixes.sorted { $0.range.location < $1.range.location }.compactMap { fix -> Edit? in
+            // Changes that overlap wait for the next look.
+            guard fix.range.location >= end else { return nil }
+            end = NSMaxRange(fix.range)
+            return Edit(range: PositionRange(start: editor.position(fix.range.location), end: editor.position(NSMaxRange(fix.range))), newText: fix.text)
+        }
+        editor.apply(edits)
+    }
+
+    func applyAllSuggestions() {
+        guard let document = selectedDocument else { return }
+        let suggestions = document.problems.filter { $0.severity == .suggestion }
+        guard let revision = suggestions.first?.revision else { return NSSound.beep() }
+        let safe = suggestions.compactMap { $0.fixes.first(where: \.isSafe) }
+        guard !safe.isEmpty else { return NSSound.beep() }
+        apply(safe, of: revision, in: document)
+    }
+
+    // MARK: Linting
+
+    /// Has ESLint look at a file as it is now, if the project set it up.
+    func lint(_ document: Document) async {
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled, isTrusted, let folder, let shellEnvironment, let editor = document.source,
+              [.javascript, .typescript, .tsx].contains(document.language), let found = eslint(for: document.url, in: folder) else { return }
+        let revision = editor.revision, text = editor.text
+        let environment = await shellEnvironment.value
+        let output = await TextFilter.run(
+            text, through: URL(filePath: "/usr/bin/env"),
+            ["node", found.linter.plainPath, "--stdin", "--stdin-filename", document.url.plainPath, "-f", "json", "--no-warn-ignored"],
+            in: found.directory, environment: environment, allowsFailure: true)
+        guard !Task.isCancelled, editor.revision == revision, let messages = output.flatMap(LintMessage.parse) else { return }
+        let lint = messages.map { message in
+            let range = PositionRange(start: Position(line: message.line - 1, character: message.column - 1),
+                                      end: Position(line: message.endLine - 1, character: message.endColumn - 1))
+            var place = editor.range(range)
+            // A rule about a whole function underlines only its first line.
+            let first = (editor.textView.string as NSString).lineRange(for: NSRange(location: place.location, length: 0))
+            place.length = max(1, min(place.length, max(0, NSMaxRange(first) - 1 - place.location)))
+            return Problem(
+                range: place, severity: !message.fixes.isEmpty ? .suggestion : message.isError ? .error : .warning,
+                message: message.message, source: "ESLint", isUnused: false, kind: nil,
+                fixes: message.fixes, revision: revision,
+                diagnostic: Diagnostic(message: message.message, code: message.rule, range: range))
+        }
+        document.isLinted = true
+        document.problems = (document.problems.filter { $0.kind != nil } + lint)
+            .sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
+        for editor in document.editors { editor.problemsDidChange() }
+    }
+
+    /// The nearest installed ESLint, where there's a setup file for it.
+    private func eslint(for file: URL, in folder: URL) -> (linter: URL, directory: URL)? {
+        var directory = file.deletingLastPathComponent(), setUp: URL?
+        while directory.plainPath == folder.plainPath || directory.isInside(folder) {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.plainPath)) ?? []
+            if setUp == nil, names.contains(where: { $0.hasPrefix("eslint.config.") || $0.hasPrefix(".eslintrc") }) { setUp = directory }
+            let linter = directory.appending(path: "node_modules/eslint/bin/eslint.js", directoryHint: .notDirectory)
+            if FileManager.default.fileExists(atPath: linter.plainPath) { return setUp.map { (linter, $0) } }
+            if directory.plainPath == folder.plainPath { break }
+            directory = directory.deletingLastPathComponent()
+        }
+        return nil
     }
 
     func formatFile() {

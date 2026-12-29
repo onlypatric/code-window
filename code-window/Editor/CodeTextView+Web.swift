@@ -29,6 +29,26 @@ extension CodeTextView {
         }
     }
 
+    // MARK: Abbreviations
+
+    /// Tab after `ul>li*3` writes the elements.
+    func expandAbbreviation() -> Bool {
+        guard let language, [.html, .tsx, .javascript].contains(language), isEditable, extraCursors.isEmpty,
+              selectedRange().length == 0 else { return false }
+        let cursor = selectedRange().location
+        let line = contents.lineRange(for: NSRange(location: cursor, length: 0))
+        let before = contents.substring(with: NSRange(location: line.location, length: cursor - line.location))
+        let indent = String(before.prefix { $0 == " " || $0 == "\t" })
+        guard let abbreviation = Emmet.abbreviation(endingLine: before),
+              let expansion = Emmet.expand(abbreviation, jsx: language != .html, indent: indent, unit: rules.indentUnit) else { return false }
+        let range = NSRange(location: cursor - abbreviation.utf16.count, length: abbreviation.utf16.count)
+        guard shouldChangeText(in: range, replacementString: expansion.text) else { return false }
+        textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: expansion.text, attributes: typingAttributes))
+        didChangeText()
+        setSelectedRange(NSRange(location: range.location + expansion.cursor, length: 0))
+        return true
+    }
+
     // MARK: Colors
 
     private var showsColors: Bool {

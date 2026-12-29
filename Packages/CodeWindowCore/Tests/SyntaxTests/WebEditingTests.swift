@@ -33,3 +33,16 @@ struct WebEditingTests {
         #expect(back.red > 0.99 && back.green < 0.02 && back.blue < 0.02)
     }
 }
+
+struct EmmetTests {
+    @Test func expandsAbbreviations() {
+        let list = Emmet.expand("ul.menu>li.item$*2", jsx: true, indent: "  ", unit: "  ")
+        #expect(list?.text == "<ul className=\"menu\">\n    <li className=\"item1\"></li>\n    <li className=\"item2\"></li>\n  </ul>")
+        #expect(list?.cursor == 48)
+        #expect(Emmet.expand("#a+img", jsx: false, indent: "", unit: "  ")?.text == "<div id=\"a\"></div>\n<img src=\"\" alt=\"\">")
+        #expect(Emmet.abbreviation(endingLine: "    div.card>p{Hi there}") == "div.card>p{Hi there}")
+        #expect(Emmet.abbreviation(endingLine: "  nav") == "nav")
+        #expect(Emmet.abbreviation(endingLine: "  items.map") == nil)
+        #expect(Emmet.abbreviation(endingLine: "  return a > b") == nil)
+    }
+}

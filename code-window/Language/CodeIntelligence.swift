@@ -7,7 +7,7 @@ import Workspace
 
 /// A problem in an open file, at its current place in the text.
 struct Problem: Identifiable, Equatable {
-    enum Severity: Int { case error, warning, hint }
+    enum Severity: Int { case error, warning, suggestion, hint }
 
     let id = UUID()
     var range: NSRange
@@ -16,7 +16,11 @@ struct Problem: Identifiable, Equatable {
     var source: String
     /// Unused code is dimmed instead of underlined.
     var isUnused: Bool
-    var kind: ServerKind
+    /// Nil for a linter's.
+    var kind: ServerKind?
+    /// Ready-made changes, for the text as it was at `revision`.
+    var fixes: [LintMessage.Fix] = []
+    var revision = 0
     var diagnostic: Diagnostic
 }
 
@@ -338,7 +342,7 @@ final class CodeIntelligence {
     }
 
     private func publish(_ file: OpenFile, in document: Document) {
-        document.problems = file.kinds.flatMap { file.problems[$0] ?? [] }.sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
+        document.problems = (file.kinds.flatMap { file.problems[$0] ?? [] } + document.problems.filter { $0.kind == nil }).sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
         for editor in document.editors { editor.problemsDidChange() }
     }
 

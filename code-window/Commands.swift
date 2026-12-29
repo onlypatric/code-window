@@ -126,6 +126,8 @@ struct EditorCommands: Commands {
             Button("Rename Symbol…") { model?.askToRename() }
                 .keyboardShortcut("e", modifiers: [.control, .command])
                 .disabled(model?.canAskAboutCode != true)
+            Button("Apply Safe Fixes") { model?.applyAllSuggestions() }
+                .disabled(model?.selectedDocument?.problems.contains { $0.fixes.contains(where: \.isSafe) } != true)
             Button("Format File") { model?.formatFile() }
                 .keyboardShortcut("f", modifiers: [.option, .shift])
                 .disabled(model?.canAskAboutCode != true)

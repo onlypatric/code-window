@@ -91,7 +91,7 @@ private struct TabSlot: View {
     }
 
     private func worstProblem(of tab: Tab) -> Problem.Severity? {
-        tab.document?.problems.lazy.map(\.severity).filter { $0 != .hint }.min { $0.rawValue < $1.rawValue }
+        tab.document?.problems.lazy.map(\.severity).filter { $0 == .error || $0 == .warning }.min { $0.rawValue < $1.rawValue }
     }
 
     /// Files have an icon of their own.

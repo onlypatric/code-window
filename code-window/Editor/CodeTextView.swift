@@ -115,6 +115,7 @@ final class CodeTextView: NSTextView {
             let color: NSColor = switch problem.severity {
             case .error: .systemRed
             case .warning: .systemYellow
+            case .suggestion: .systemGreen
             case .hint: .tertiaryLabelColor
             }
             color.setStroke()
@@ -159,7 +160,7 @@ final class CodeTextView: NSTextView {
             var lineEnd = NSMaxRange(text.lineRange(for: NSRange(location: problem.range.location, length: 0)))
             while lineEnd > 0, [10, 13].contains(text.character(at: lineEnd - 1)) { lineEnd -= 1 }
             guard let place = rect(of: lineEnd) else { continue }
-            let color: NSColor = problem.severity == .error ? .systemRed : .systemOrange
+            let color: NSColor = problem.severity == .error ? .systemRed : problem.severity == .warning ? .systemOrange : .systemGreen
             let message = String(problem.message.prefix { !$0.isNewline }.prefix(160)) as NSString
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color.withAlphaComponent(0.8)]
             let size = message.size(withAttributes: attributes)
@@ -361,6 +362,11 @@ final class CodeTextView: NSTextView {
             if let document = editor?.document, let editor {
                 let line = editor.lines.line(at: selectedRange().location)
                 let here = document.problems.filter { $0.severity != .hint && editor.lines.line(at: $0.range.location) == line }
+                for problem in here {
+                    for fix in problem.fixes {
+                        menu.addItem(MenuAction.item(fix.title) { model.apply([fix], of: problem.revision, in: document) })
+                    }
+                }
                 if !here.isEmpty {
                     menu.addItem(MenuAction.item(String(localized: "Copy Problem for Agents")) {
                         model.copyForAssistant(here.map { model.reportItem($0, in: document) })
@@ -459,6 +465,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertTab(_ sender: Any?) {
+        if expandAbbreviation() { return }
         _ = perform(rules.indent(in: contents, selection: selectedRange()))
     }
 

@@ -60,6 +60,13 @@ public struct Diagnostic: Codable, Equatable, Sendable {
     /// Passed back when asking for fixes.
     public var data: JSONValue?
 
+    /// For problems that don't come from a language server.
+    public init(message: String, code: String, range: PositionRange) {
+        self.range = range
+        self.message = message
+        self.code = .string(code)
+    }
+
     /// The right spelling of a name, when the message suggests one.
     /// TypeScript 7 doesn't offer it as a fix.
     public func suggestedSpelling(of name: String) -> String? {

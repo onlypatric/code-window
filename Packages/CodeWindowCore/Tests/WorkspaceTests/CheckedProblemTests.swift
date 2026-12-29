@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Workspace
 
@@ -34,5 +35,14 @@ struct CheckedProblemTests {
         #expect(text == "Fix this problem:\n\na.py:3:1 error F821: Bad\n    print(x)\n")
         let run = ProblemReport.text(command: "python3 a.py", exitStatus: 1, output: "```\nboom\n")
         #expect(run.hasPrefix("I ran `python3 a.py` and it exited with status 1:\n\n````\n"))
+    }
+}
+
+struct LintMessageTests {
+    @Test func readsFixesAndSuggestions() {
+        let found = LintMessage.parse(#"[{"messages":[{"line":2,"column":3,"severity":2,"message":"Use const.","ruleId":"prefer-const","fix":{"range":[1,4],"text":"const"}},{"line":1,"column":1,"severity":1,"message":"x","suggestions":[{"desc":"Remove it","fix":{"range":[0,1],"text":""}}]}]}]"#)
+        #expect(found?.map(\.fixes.count) == [1, 1])
+        #expect(found?[0].fixes[0].range == NSRange(location: 1, length: 3))
+        #expect(found?[1].fixes[0].title == "Remove it")
     }
 }
