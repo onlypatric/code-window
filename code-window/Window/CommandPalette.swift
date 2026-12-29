@@ -6,14 +6,17 @@ import Workspace
 struct MenuCommand: Identifiable {
     /// The menus it's in and its title, separated by slashes.
     let id: String
-    let shortcut: String
-    let item: NSMenuItem
+    var shortcut = ""
+    var item: NSMenuItem?
+    /// Instead of a menu item, for lists such as recent folders.
+    var action: (() -> Void)?
 
     var name: String { String(id[id.index(after: id.lastIndex(of: "/") ?? id.startIndex)...]) }
     var menus: String { id.split(separator: "/").dropLast().joined(separator: " › ") }
 
     func perform() {
-        guard let menu = item.menu else { return }
+        if let action { return action() }
+        guard let item, let menu = item.menu else { return }
         menu.performActionForItem(at: menu.index(of: item))
     }
 
@@ -78,7 +81,7 @@ struct CommandPalette: View {
                 Image(systemName: "command")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Command", text: $query)
+                TextField("Search", text: $query)
                     .textFieldStyle(.plain)
                     .focused($isFocused)
                     .onSubmit { if found.indices.contains(selection) { run(found[selection]) } }

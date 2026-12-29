@@ -246,6 +246,8 @@ public struct Symbol: Equatable, Sendable, Identifiable {
     public var range: PositionRange
     /// How deep it's nested in other symbols.
     public var depth = 0
+    /// All of it, when the server says.
+    public var extent: PositionRange?
 
     public var id: String { "\(url?.path ?? "") \(range.start.line):\(range.start.character) \(name)" }
 }
@@ -258,13 +260,15 @@ struct SymbolItem: Decodable, Sendable {
     var containerName: String?
     var location: Place?
     var selectionRange: PositionRange?
+    var range: PositionRange?
     var children: [SymbolItem]?
 
     func symbols(depth: Int = 0, container: String? = nil) -> [Symbol] {
-        guard let range = selectionRange ?? location?.range ?? location.map({ _ in PositionRange(start: .init(line: 0, character: 0), end: .init(line: 0, character: 0)) })
+        guard let start = selectionRange ?? location?.range ?? location.map({ _ in PositionRange(start: .init(line: 0, character: 0), end: .init(line: 0, character: 0)) })
         else { return [] }
         let own = Symbol(name: name, kind: kind, container: containerName ?? container,
-                         url: location.flatMap { URL(string: $0.uri) }.map { .file($0) }, range: range, depth: depth)
+                         url: location.flatMap { URL(string: $0.uri) }.map { .file($0) }, range: start, depth: depth,
+                         extent: range ?? location?.range)
         return [own] + (children ?? []).flatMap { $0.symbols(depth: depth + 1, container: name) }
     }
 }

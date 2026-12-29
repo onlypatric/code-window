@@ -96,6 +96,12 @@ private struct PaneView: View {
         case .file(let document):
             DocumentView(document: document, model: model)
                 .id(document.id)
+        case .mirror(let mirror):
+            VStack(spacing: 0) {
+                Breadcrumb(window: model, document: mirror.document)
+                TabContent(view: mirror.editor.view) { [weak model, id = mirror.id] in model?.tabDidAppear(id) }
+            }
+            .id(mirror.id)
         case .terminal(let session):
             TabContent(view: session.view) { [weak model, id = session.id] in model?.tabDidAppear(id) }
                 .padding(.leading, 8)
@@ -183,7 +189,10 @@ private struct DocumentView: View {
             Color.clear
         case .ready:
             if let editor = document.editor {
-                TabContent(view: editor.view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
+                VStack(spacing: 0) {
+                    Breadcrumb(window: model, document: document)
+                    TabContent(view: (document.source ?? editor).view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
+                }
             }
         case .unsupported(let reason):
             ContentUnavailableView {

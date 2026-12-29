@@ -26,9 +26,11 @@ struct TabBar: View {
                 }
             }
             // Only one pane says where the cursor is, to leave room for tabs.
-            switch isActive ? pane.selected : nil {
-            case .file(let document) where document.state == .ready:
+            let shown = isActive ? pane.selected : nil
+            if let document = shown?.document, document.state == .ready {
                 CursorPosition(document: document)
+            }
+            switch shown {
             case .terminal(let session):
                 Text(verbatim: session.displayPath)
                     .font(.caption)
@@ -82,6 +84,7 @@ private struct TabSlot: View {
     private func status(of tab: Tab) -> TabItem.Status {
         switch tab {
         case .file(let document): document.isDirty ? .edited : .normal
+        case .mirror(let mirror): mirror.document.isDirty ? .edited : .normal
         case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
         case .git, .preview, .running, .api: .normal
         }
@@ -94,7 +97,7 @@ private struct TabSlot: View {
     /// Files have an icon of their own.
     private func symbol(of tab: Tab) -> String? {
         switch tab {
-        case .file: nil
+        case .file, .mirror: nil
         case .terminal: "terminal"
         case .git: "arrow.triangle.branch"
         case .preview: "eye"

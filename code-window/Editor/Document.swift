@@ -73,7 +73,7 @@ final class Document: Identifiable {
             }
             guard !Task.isCancelled, new != changes else { return }
             changes = new
-            editor.view.marksDidChange()
+            for editor in editors { editor.view.marksDidChange() }
             if wantsFirstChange, !new.isEmpty { showFirstChange() }
         }
     }
@@ -85,11 +85,40 @@ final class Document: Identifiable {
 
     /// What the language servers found, in the order of the text.
     var problems: [Problem] = []
+    /// The functions, classes and so on, for the breadcrumb and outline.
+    var symbols: [Symbol] = []
+    /// Goes up with each change, so they're read again.
+    private(set) var changeCount = 0
     /// The window this file is open in.
     @ObservationIgnored weak var window: WindowModel?
     var intelligence: CodeIntelligence? { window?.intelligence }
 
-    @ObservationIgnored private(set) var editor: CodeEditor?
+    /// The editor that reads, saves and colors the text.
+    @ObservationIgnored private(set) var source: CodeEditor?
+    /// More views of the same text, in other panes.
+    @ObservationIgnored private(set) var mirrors: [CodeEditor] = []
+    @ObservationIgnored private weak var focused: CodeEditor?
+
+    /// The view last typed or clicked in, which commands are about.
+    var editor: CodeEditor? { focused ?? source }
+    var editors: [CodeEditor] { source.map { [$0] + mirrors } ?? [] }
+
+    func focus(_ editor: CodeEditor) {
+        focused = editor
+    }
+
+    func addMirror() -> CodeEditor? {
+        guard let source else { return nil }
+        let mirror = CodeEditor(document: self, mirroring: source)
+        mirrors.append(mirror)
+        return mirror
+    }
+
+    func removeMirror(_ mirror: CodeEditor) {
+        mirror.closePanels()
+        mirrors.removeAll { $0 === mirror }
+        if focused === mirror { focused = nil }
+    }
     /// Called when the text starts to differ from what's saved.
     @ObservationIgnored var onEdit: (() -> Void)?
     @ObservationIgnored let undoManager = UndoManager()
@@ -157,7 +186,7 @@ final class Document: Identifiable {
             self.language = language
             self.fingerprint = fingerprint
             let editor = CodeEditor(document: self, text: text, rules: rules)
-            self.editor = editor
+            source = editor
             markSaved(text)
             state = .ready
             if highlights, let language { editor.startHighlighting(language) }
@@ -256,6 +285,7 @@ final class Document: Identifiable {
 
     /// Called by the editor after every change to the text.
     func textDidChange(length: Int) {
+        changeCount += 1
         if committed != nil { compare(after: .milliseconds(250)) }
         // Only text of the same length can be the saved text again.
         let dirty = length != savedLength || editor?.text.hashValue != savedHash
@@ -273,7 +303,7 @@ final class Document: Identifiable {
         let newLanguage = SourceLanguage(fileName: newURL.lastPathComponent, firstLine: editor?.firstLine ?? "")
         if newLanguage != language {
             language = newLanguage
-            editor?.languageDidChange(to: newLanguage)
+            for editor in editors { editor.languageDidChange(to: newLanguage) }
         }
     }
 }

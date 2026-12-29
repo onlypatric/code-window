@@ -27,6 +27,12 @@ final class CodeTextView: NSTextView {
     }
 
     // Other changes to the text would leave the cursors in the wrong places.
+    override func becomeFirstResponder() -> Bool {
+        let did = super.becomeFirstResponder()
+        if did, let editor { editor.document?.focus(editor) }
+        return did
+    }
+
     override func didChangeText() {
         if !isPlacingCursors { extraCursors = [] }
         super.didChangeText()

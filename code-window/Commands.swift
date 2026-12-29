@@ -29,6 +29,20 @@ struct FileCommands: Commands {
             }
             .keyboardShortcut("o")
 
+            Menu("Open Recent") {
+                ForEach(RecentFolders.all, id: \.self) { url in
+                    Button((url.plainPath as NSString).abbreviatingWithTildeInPath) {
+                        (openFolder ?? OpenFolderAction(openWindow: openWindow)).open(url)
+                    }
+                }
+                Divider()
+                Button("Clear") { RecentFolders.clear() }
+            }
+
+            Button("Switch to Recent Folder…") { model?.showRecentFolders() }
+                .keyboardShortcut("o", modifiers: [.command, .control])
+                .disabled(model == nil)
+
             Button("Open Quickly…") { model?.openQuickly(with: "") }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
@@ -63,6 +77,10 @@ struct FileCommands: Commands {
             }
             .keyboardShortcut("s")
             .disabled(model?.selectedDocument?.isDirty != true)
+
+            Toggle("Trim Spaces on Save", isOn: Binding {
+                WindowModel.trimsOnSave
+            } set: { WindowModel.trimsOnSave = $0 })
 
             Button("Save All") { model?.saveAll() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
@@ -400,6 +418,11 @@ struct TabCommands: Commands {
     var body: some Commands {
         CommandMenu("Tabs") {
             let count = model?.activePane.tabs.count ?? 0
+            Button("Recently Used Tab") {
+                model?.switchTab()
+                model?.endSwitchingTabs()
+            }
+            .disabled(count < 1)
             Button("Next Tab") { model?.selectNeighbor(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
                 .disabled(count < 2)

@@ -24,7 +24,8 @@ final class EditorSettings {
         UserDefaults.standard.set(fontSize, forKey: Self.fontSizeKey)
         for tab in WindowModel.all.flatMap(\.tabs) {
             switch tab {
-            case .file(let document): document.editor?.apply(font: font)
+            case .file(let document): for editor in document.editors { editor.apply(font: font) }
+            case .mirror: break
             case .terminal(let session): session.view.font = font
             case .git, .preview, .running, .api: break
             }

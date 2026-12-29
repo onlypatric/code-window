@@ -7,6 +7,7 @@ import SwiftUI
 /// the same way; only what they show differs.
 enum Tab: Identifiable {
     case file(Document)
+    case mirror(FileMirror)
     case terminal(TerminalSession)
     case git(GitModel)
     case preview(PreviewModel)
@@ -16,6 +17,7 @@ enum Tab: Identifiable {
     var id: UUID {
         switch self {
         case .file(let document): document.id
+        case .mirror(let mirror): mirror.id
         case .terminal(let session): session.id
         case .git(let model): model.id
         case .preview(let model): model.id
@@ -24,12 +26,19 @@ enum Tab: Identifiable {
         }
     }
 
-    var document: Document? { if case .file(let document) = self { document } else { nil } }
+    var document: Document? {
+        switch self {
+        case .file(let document): document
+        case .mirror(let mirror): mirror.document
+        default: nil
+        }
+    }
     var terminal: TerminalSession? { if case .terminal(let session) = self { session } else { nil } }
 
     var name: String {
         switch self {
         case .file(let document): document.name
+        case .mirror(let mirror): mirror.document.name
         case .terminal(let session): session.name
         case .git: String(localized: "Git")
         case .preview(let model): model.name
@@ -42,6 +51,7 @@ enum Tab: Identifiable {
     var detail: String {
         switch self {
         case .file(let document): document.url.path(percentEncoded: false)
+        case .mirror(let mirror): mirror.document.url.path(percentEncoded: false)
         case .terminal(let session): session.displayPath
         case .git(let model): model.state.branch ?? ""
         case .preview(let model): model.file?.path(percentEncoded: false) ?? model.address
@@ -53,7 +63,8 @@ enum Tab: Identifiable {
     /// The view that takes the keyboard, once there is one.
     private var keyView: NSView? {
         switch self {
-        case .file(let document): document.editor?.textView
+        case .file(let document): document.source?.textView
+        case .mirror(let mirror): mirror.editor.textView
         case .terminal(let session): session.view
         case .git, .preview, .running, .api: nil
         }
@@ -71,10 +82,22 @@ enum Tab: Identifiable {
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         switch self {
-        case .file(let document): document.editor?.textView.performTextFinderAction(sender)
+        case .file, .mirror: (keyView as? NSTextView)?.performTextFinderAction(sender)
         case .terminal(let session): session.view.performTextFinderAction(sender)
         case .git, .preview, .running, .api: break
         }
+    }
+}
+
+/// A second view of an open file.
+final class FileMirror: Identifiable {
+    let id = UUID()
+    let document: Document
+    let editor: CodeEditor
+
+    init(document: Document, editor: CodeEditor) {
+        self.document = document
+        self.editor = editor
     }
 }
 

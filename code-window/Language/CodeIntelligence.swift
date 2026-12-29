@@ -339,7 +339,7 @@ final class CodeIntelligence {
 
     private func publish(_ file: OpenFile, in document: Document) {
         document.problems = file.kinds.flatMap { file.problems[$0] ?? [] }.sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
-        document.editor?.problemsDidChange()
+        for editor in document.editors { editor.problemsDidChange() }
     }
 
     // MARK: Questions

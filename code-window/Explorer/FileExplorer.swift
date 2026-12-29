@@ -45,10 +45,12 @@ struct FileExplorer: View {
         .onChange(of: model.explorerSelection) { _, url in
             if let url { model.explorerDidSelect(url) }
         }
-        .onKeyPress(.return) {
-            guard model.renaming == nil, let url = model.explorerSelection else { return .ignored }
-            model.renaming = url
-            return .handled
+        .background {
+            ReturnKey {
+                guard model.renaming == nil, let url = model.explorerSelection else { return false }
+                model.renaming = url
+                return true
+            }
         }
         .onDeleteCommand {
             if let url = model.explorerSelection, model.renaming == nil { model.moveToTrash(url) }

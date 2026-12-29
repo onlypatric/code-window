@@ -8,7 +8,7 @@ import Workspace
 
 /// The lists the sidebar can show.
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case files, search, problems, imports, review
+    case files, search, outline, problems, imports, review
 
     var id: Self { self }
 
@@ -16,6 +16,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "Files"
         case .search: "Search"
+        case .outline: "Outline"
         case .problems: "Problems"
         case .imports: "Imports"
         case .review: "Review"
@@ -26,6 +27,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "folder"
         case .search: "magnifyingglass"
+        case .outline: "list.bullet.indent"
         case .problems: "exclamationmark.triangle"
         case .imports: "point.3.connected.trianglepath.dotted"
         case .review: "checklist"
@@ -37,6 +39,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .files: "No Folder Open"
         case .search: "Nothing to Search"
+        case .outline: "No Symbols"
         case .problems: "No Problems"
         case .imports, .review: "No Folder Open"
         }
@@ -50,6 +53,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .problems: "3"
         case .imports: "4"
         case .review: "5"
+        case .outline: "6"
         }
     }
 }
@@ -77,6 +81,14 @@ final class WindowModel {
     func showCommandPalette() {
         // Read now, while the editor still has the keyboard.
         palette = MenuCommand.all().filter { !$0.id.hasSuffix("/Command Palette…") }
+    }
+
+    /// A list to type in, of the folders opened before.
+    func showRecentFolders() {
+        let current = folder?.plainPath
+        palette = RecentFolders.all.filter { $0.plainPath != current }.map { url in
+            MenuCommand(id: (url.plainPath as NSString).abbreviatingWithTildeInPath, action: { [weak self] in self?.openProject?(url) })
+        }
     }
 
     /// Files whose tabs were closed, the latest last.
@@ -164,6 +176,7 @@ final class WindowModel {
         isAskingForTrust = !isTrusted && ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1"
 
         UserDefaults.standard.set(folder.plainPath, forKey: "lastFolder")
+        RecentFolders.add(folder)
         if tabs.isEmpty { restoreSession() }
 
         // Listen first, so no change is missed while reading.
@@ -475,6 +488,41 @@ final class WindowModel {
     private(set) var intelligence: CodeIntelligence?
     /// Follows the folder's repository, once the folder is trusted.
     private(set) var git: GitModel?
+
+    // MARK: Outline
+
+    /// Shows a file or folder of the project in the explorer.
+    func reveal(_ path: String) {
+        guard let folder else { return }
+        sidebarSection = .files
+        columnVisibility = .automatic
+        Task {
+            var node = root
+            for part in path.split(separator: "/").map(String.init) {
+                if node?.children == nil { await node?.load() }
+                node?.isExpanded = true
+                node = node?.children?.first { $0.item.name == part }
+            }
+            explorerSelection = node?.item.url ?? folder.appending(path: path)
+        }
+    }
+
+    /// Reads a file's symbols, waiting a little for a server that's starting.
+    func loadSymbols(of document: Document) async {
+        for attempt in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(attempt == 0 ? 250 : 1000))
+            if Task.isCancelled { return }
+            guard let found = await intelligence?.symbols(in: document), !Task.isCancelled else { continue }
+            if !found.isEmpty || attempt > 2 {
+                document.symbols = found
+                return
+            }
+        }
+    }
+
+    func go(to symbol: Symbol, in document: Document) {
+        go(to: Location(url: document.url, range: symbol.range))
+    }
 
     // MARK: Web
 
@@ -862,7 +910,8 @@ final class WindowModel {
     var selectedID: Tab.ID? { activePane.selectedID }
     var selected: Tab? { activePane.selected }
     var selectedDocument: Document? { selected?.document }
-    var documents: [Document] { tabs.compactMap(\.document) }
+    /// Each open file once, however many views it has.
+    var documents: [Document] { tabs.compactMap { if case .file(let document) = $0 { document } else { nil } } }
     var hasUnsavedChanges: Bool { documents.contains(where: \.isDirty) }
     var hasRunningCommands: Bool { tabs.contains { $0.terminal?.runningCommand != nil } }
 
@@ -883,7 +932,10 @@ final class WindowModel {
     /// - Parameter showing: Text to select and scroll to.
     func open(_ url: URL, asPreview: Bool = false, mayBeNew: Bool = false, showing place: Document.Place? = nil) {
         if !isMovingInHistory, place != nil || !asPreview { history.willJump(from: currentPlace) }
-        if let existing = tabs.first(where: { $0.document?.url == url }) {
+        // The view in the pane being worked in, if it has one.
+        if let existing = activePane.tabs.first(where: { $0.document?.url == url }) ?? tabs.first(where: { $0.document?.url == url }) {
+            if case .mirror(let mirror) = existing { mirror.document.focus(mirror.editor) }
+            else if let source = existing.document?.source { existing.document?.focus(source) }
             if let place { existing.document?.show(place) }
             if asPreview {
                 select(existing)
@@ -967,6 +1019,40 @@ final class WindowModel {
         activate(pane)
     }
 
+    /// Tabs as they were last used, the latest first.
+    @ObservationIgnored private var recentTabs: [Tab.ID] = []
+    /// The order being walked while Control is held.
+    @ObservationIgnored private var switching: (order: [Tab.ID], index: Int)?
+
+    /// ⌃Tab: the tab used before this one, and further back while Control
+    /// stays down.
+    func switchTab(backwards: Bool = false) {
+        var walk = switching ?? {
+            let open = Set(tabs.map(\.id))
+            var order = recentTabs.filter(open.contains)
+            order += tabs.map(\.id).filter { !order.contains($0) }
+            return (order, 0)
+        }()
+        guard walk.order.count > 1 else { return }
+        walk.index = (walk.index + (backwards ? -1 : 1) + walk.order.count) % walk.order.count
+        switching = walk
+        if let tab = tab(for: walk.order[walk.index]) { activate(tab) }
+    }
+
+    /// Control came up: where the walk ended is now the latest.
+    func endSwitchingTabs() {
+        guard switching != nil else { return }
+        switching = nil
+        if let id = selectedID { remember(id) }
+    }
+
+    private func remember(_ id: Tab.ID) {
+        guard switching == nil, recentTabs.first != id else { return }
+        recentTabs.removeAll { $0 == id }
+        recentTabs.insert(id, at: 0)
+        if recentTabs.count > 100 { recentTabs.removeLast() }
+    }
+
     /// Makes a pane the active one, such as after a click in it.
     func activate(_ pane: Pane) {
         if activePaneID != pane.id { activePaneID = pane.id }
@@ -975,10 +1061,15 @@ final class WindowModel {
             if explorerSelection != nil { explorerSelection = nil }
             return
         }
+        remember(tab.id)
         switch tab {
         case .file(let document):
             lastFileID = tab.id
+            if let source = document.source { document.focus(source) }
             intelligence?.didShow(document)
+        case .mirror(let mirror):
+            lastFileID = tab.id
+            mirror.document.focus(mirror.editor)
         case .terminal: lastTerminalID = tab.id
         case .git, .preview, .running, .api: break
         }
@@ -1011,7 +1102,8 @@ final class WindowModel {
     /// Closes a tab, asking first if that would lose edits or stop a program.
     func requestClose(_ tab: Tab) {
         let needsAnswer = switch tab {
-        case .file(let document): document.isDirty
+        case .file(let document): document.isDirty && !hasMirror(of: document)
+        case .mirror: false
         case .terminal(let session): session.isBusy
         case .git, .preview, .running, .api: false
         }
@@ -1027,10 +1119,19 @@ final class WindowModel {
         guard let pane = pane(containing: tab.id), let index = pane.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.terminal?.terminate()
         if case .preview(let model) = tab { model.close() }
-        if let document = tab.document {
+        if case .mirror(let mirror) = tab {
+            mirror.document.removeMirror(mirror.editor)
+        } else if case .file(let document) = tab {
             document.editor?.closePanels()
-            intelligence?.didClose(document)
-            closedFiles = Array((closedFiles + [document.url]).suffix(30))
+            if let (other, place, mirror) = firstMirror(of: document) {
+                // The file stays open: that view becomes its main tab.
+                document.removeMirror(mirror.editor)
+                other.tabs[place] = .file(document)
+                if other.selectedID == mirror.id { other.selectedID = document.id }
+            } else {
+                intelligence?.didClose(document)
+                closedFiles = Array((closedFiles + [document.url]).suffix(30))
+            }
         }
         let wasActive = pane.id == activePaneID
         take(at: index, from: pane)
@@ -1039,6 +1140,36 @@ final class WindowModel {
         } else if wasActive {
             if let next = pane.selected { activate(next) } else { explorerSelection = nil }
         }
+    }
+
+    // MARK: Several views of a file
+
+    private func firstMirror(of document: Document) -> (Pane, Int, FileMirror)? {
+        for pane in orderedPanes {
+            for (index, tab) in pane.tabs.enumerated() {
+                if case .mirror(let mirror) = tab, mirror.document === document { return (pane, index, mirror) }
+            }
+        }
+        return nil
+    }
+
+    private func hasMirror(of document: Document) -> Bool { firstMirror(of: document) != nil }
+
+    /// Shows the current file a second time, in a new pane beside this one.
+    @discardableResult
+    func openAnotherView(_ edge: PaneEdge = .right) -> Bool {
+        guard let document = selectedDocument, document.state == .ready else { return false }
+        let pane = activePane
+        guard canSplit(pane, at: edge), let editor = document.addMirror(), let new = addPane(beside: pane, at: edge) else {
+            NSSound.beep()
+            return false
+        }
+        let tab = Tab.mirror(FileMirror(document: document, editor: editor))
+        new.tabs = [tab]
+        new.selectedID = tab.id
+        activate(tab)
+        editor.show(editor.textView.selectedRange())
+        return true
     }
 
     /// Removes a tab from a pane, showing its neighbor if it was selected.
@@ -1081,6 +1212,11 @@ final class WindowModel {
     /// Splits the active pane. The selected tab moves over, unless it's the
     /// only one, which leaves the new pane empty for what's opened next.
     func split(_ edge: PaneEdge) {
+        // A file is shown twice, so both halves have it.
+        if selectedDocument?.state == .ready {
+            openAnotherView(edge)
+            return
+        }
         let pane = activePane
         if pane.tabs.count > 1, let id = pane.selectedID {
             move(id, to: .edge(edge), of: pane)
@@ -1488,8 +1624,25 @@ final class WindowModel {
 
     /// Saves a file. Returns false if it's still unsaved, because of an error
     /// or because the file changed on disk.
+    static var trimsOnSave: Bool {
+        get { UserDefaults.standard.object(forKey: "trimOnSave") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "trimOnSave") }
+    }
+
+    /// Trailing spaces go and a final line break comes, as one step to undo.
+    /// In Markdown two spaces at the end mean something.
+    private func trim(_ document: Document) {
+        guard Self.trimsOnSave, document.language != .markdown, let editor = document.editor, editor.textView.isEditable else { return }
+        let changes = TextCleanup.changes(for: editor.text)
+        guard !changes.isEmpty else { return }
+        editor.apply(changes.map {
+            Edit(range: PositionRange(start: editor.position($0.range.location), end: editor.position(NSMaxRange($0.range))), newText: $0.replacement)
+        })
+    }
+
     @discardableResult
     func save(_ document: Document, overwriting: Bool = false) -> Bool {
+        trim(document)
         do {
             let isSaved = try document.save(overwriting: overwriting)
             if !isSaved { select(.file(document)) }

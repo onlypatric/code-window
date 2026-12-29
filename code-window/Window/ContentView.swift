@@ -63,6 +63,7 @@ struct ContentView: View {
         }
         .overlay(alignment: .bottom) { MemoryNotice(model: model) }
         .task { await model.watchMemory() }
+        .background { TabSwitchKeys(model: model) }
         .navigationTitle(model.title)
         .toolbar { WindowToolbar(model: model) }
         .overlay(alignment: .top) {
@@ -246,7 +247,7 @@ private struct WindowDialogs: ViewModifier {
                         if model.save(document) { model.close(tab) }
                     }
                     Button("Don’t Save", role: .destructive) { model.close(tab) }
-                case .terminal, .git, .preview, .running, .api:
+                case .mirror, .terminal, .git, .preview, .running, .api:
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -345,5 +346,37 @@ private struct MemoryNotice: View {
             .glassEffect(.regular, in: .capsule)
             .padding(.bottom, 14)
         }
+    }
+}
+
+/// ⌃Tab and ⌃⇧Tab, which need to know when Control comes up again.
+private struct TabSwitchKeys: NSViewRepresentable {
+    let model: WindowModel
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.model = model }
+
+    final class Watcher: NSView {
+        weak var model: WindowModel?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+                guard let self, let model, event.window === window else { return event }
+                if event.type == .flagsChanged {
+                    if !event.modifierFlags.contains(.control) { model.endSwitchingTabs() }
+                } else if event.keyCode == 48, event.modifierFlags.contains(.control) {
+                    model.switchTab(backwards: event.modifierFlags.contains(.shift))
+                    return nil
+                }
+                return event
+            }
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

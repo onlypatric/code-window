@@ -27,6 +27,9 @@ struct SidebarView: View {
                 FileExplorer(model: model, root: root)
             } else if model.sidebarSection == .search, model.folder != nil {
                 SearchPanel(window: model, model: model.search)
+            } else if model.sidebarSection == .outline, let document = model.selectedDocument {
+                OutlinePanel(window: model, document: document)
+                    .id(document.id)
             } else if model.sidebarSection == .imports, model.folder != nil {
                 ImportsPanel(window: model, model: model.imports)
             } else if model.sidebarSection == .review, model.folder != nil {

@@ -11,6 +11,10 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     private(set) var lines: LineIndex
 
     private(set) weak var document: Document?
+    /// Set on an extra view of a file: the editor whose text it copies.
+    private(set) weak var original: CodeEditor?
+    /// While copying a change from the other side, so it isn't sent back.
+    private var isSyncing = false
     /// Small enough for highlighting and language servers.
     var isHighlightable = false
     /// Goes up with every edit.
@@ -57,6 +61,37 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         view.onLayout = { [weak self] in self?.reveal() }
         view.updateGutterWidth(lineCount: lines.count)
         view.makeRoom(forColumns: Self.longestLine(in: text))
+    }
+
+    /// Another view of the same text, with its own cursor and scrolling. Edits
+    /// made in it go to the original, which keeps undo and tells everyone else.
+    convenience init(document: Document, mirroring original: CodeEditor) {
+        self.init(document: document, text: original.text, rules: original.textView.rules)
+        isSyncing = true
+        storage.setAttributedString(original.storage)
+        isSyncing = false
+        self.original = original
+        isHighlightable = original.isHighlightable
+        textView.allowsUndo = false
+        textView.isEditable = original.textView.isEditable
+        textView.setSelectedRange(original.textView.selectedRange())
+    }
+
+    /// Makes the same change as was made in another view of this file.
+    private func take(_ edit: TextEdit) {
+        guard !isSyncing else { return }
+        isSyncing = true
+        storage.replaceCharacters(in: edit.range, with: NSAttributedString(string: edit.replacement, attributes: textView.typingAttributes))
+        isSyncing = false
+    }
+
+    /// Makes a mirror's change here, as something that can be undone.
+    private func adopt(_ edit: TextEdit, from mirror: CodeEditor) {
+        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        mirror.isSyncing = true
+        storage.replaceCharacters(in: edit.range, with: NSAttributedString(string: edit.replacement, attributes: textView.typingAttributes))
+        textView.didChangeText()
+        mirror.isSyncing = false
     }
 
     /// The most columns any line takes up, counting tabs as four and wide
@@ -237,13 +272,27 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         let edit = TextEdit(
             range: NSRange(location: editedRange.location, length: editedRange.length - delta),
             replacement: (textStorage.string as NSString).substring(with: editedRange))
+        if original != nil {
+            noteOwnChange(edit, in: textStorage, range: editedRange)
+            if !isSyncing { original?.adopt(edit, from: self) }
+            return
+        }
         // Servers need the places from before the edit.
         if let document, let intelligence = document.intelligence {
             let end = NSMaxRange(edit.range)
             intelligence.didEdit(document, Edit(range: PositionRange(start: position(edit.range.location), end: position(end)), newText: edit.replacement))
         }
-        revision += 1
         moveProblems(for: edit)
+        noteOwnChange(edit, in: textStorage, range: editedRange)
+        for mirror in document?.mirrors ?? [] { mirror.take(edit) }
+        if startTask != nil || highlighter != nil { pendingEdits.append(edit) }
+        setNeedsHighlighting()
+        document?.textDidChange(length: textStorage.length)
+    }
+
+    /// What every view of the text does after it changes.
+    private func noteOwnChange(_ edit: TextEdit, in textStorage: NSTextStorage, range editedRange: NSRange) {
+        revision += 1
         hover.hide()
         let lineCount = lines.count
         lines.apply(edit)
@@ -251,9 +300,6 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         let changedLines = (textStorage.string as NSString).lineRange(for: editedRange)
         view.makeRoom(forColumns: Self.longestLine(in: (textStorage.string as NSString).substring(with: changedLines)))
         view.marksDidChange()
-        if startTask != nil || highlighter != nil { pendingEdits.append(edit) }
-        setNeedsHighlighting()
-        document?.textDidChange(length: textStorage.length)
     }
 
     // MARK: Highlighting
@@ -283,6 +329,8 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     /// Colors what's visible, soon. Any number of calls lead to one update at
     /// a time, and results for text that has changed since are dropped.
     private func setNeedsHighlighting() {
+        // A mirror is colored by the editor it copies.
+        if let original { return original.setNeedsHighlighting() }
         needsHighlighting = true
         guard highlightTask == nil, let highlighter else { return }
         highlightTask = Task { [weak self] in
@@ -291,9 +339,13 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
                 let edits = pendingEdits
                 pendingEdits = []
                 await highlighter.apply(edits)
-                let range = visibleRange
-                let tokens = await highlighter.tokens(in: range)
-                if pendingEdits.isEmpty, self.highlighter === highlighter { paint(tokens, in: range) }
+                // Each view may be looking somewhere else.
+                for shown in [self] + (document?.mirrors ?? []) {
+                    let range = shown.visibleRange
+                    let tokens = await highlighter.tokens(in: range)
+                    guard pendingEdits.isEmpty, self.highlighter === highlighter else { break }
+                    for editor in [self] + (document?.mirrors ?? []) { editor.paint(tokens, in: range) }
+                }
             }
             self?.highlightTask = nil
             // A new language may have started meanwhile.
