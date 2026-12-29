@@ -19,7 +19,12 @@ You're welcome to read the code, use it or fork it under the
 - Edits files in tabs and split panes (up to 4 × 4), with highlighting and
   multiple cursors
 - Gives completion, errors, go to definition and rename for Python and web languages
-- Runs zsh in terminal tabs, and Python and shell files with one shortcut
+- Runs Python, shell, JavaScript and TypeScript files, a selection, or a line you
+  type, and shows the output under the editor. No terminal needed
+- Shows the import tree of a JavaScript or TypeScript project: what a file
+  imports, what uses it, routes, import circles and unused files
+- Brings back your tabs and splits when you reopen a folder
+- Runs zsh in terminal tabs
 - Has a Git tab with a graph, for committing, branching, merging and conflicts
 
 It is still early. Live preview and debugging are not built yet; the

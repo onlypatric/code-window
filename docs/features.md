@@ -143,3 +143,19 @@ See [Languages](languages.md#shell-scripts).
 - **Languages beyond web, Python and shell.** The language server client is
   generic, so more can be added later. Files in other languages still open as
   plain text.
+
+## Run panel
+
+⌘R runs the open file, ⇧⌘R the selection or line, and ⌘K a line of Bash,
+Python or Node typed under the editor. Python uses the nearest virtual
+environment. Lines typed while a program runs go to its input, and ⌃⌘. stops it
+with everything it started. It isn't a terminal: programs that draw on the
+screen need ⌥⌘R, which runs the file in a terminal tab.
+
+## Import tree
+
+⌃⌘4 reads the project's JavaScript and TypeScript, without `node_modules` and
+build output. Relative imports and the `paths` and `baseUrl` of `tsconfig.json`
+are followed; packages are left out, including a monorepo's own. "Nothing
+imports" is a list to check, not to delete from: a file can be started by a tool
+the editor doesn't know.

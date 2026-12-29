@@ -77,8 +77,8 @@ web.
 
 - [x] Command palette (⇧⌘P), listing every menu command
 - [x] Reopen closed tab (⇧⌘T)
-- [ ] Recent folders, and reopening the last one at launch
-- [ ] Restore tabs, panes, cursor and scroll after relaunch
+- [ ] A list of recent folders
+- [x] Restore tabs, panes and cursor after relaunch, and reopen the last folder
 - [ ] Replace in folder, with a preview
 - [ ] Breadcrumb of folder and symbol above the editor
 - [ ] Outline of the file in the sidebar
@@ -87,7 +87,7 @@ web.
 ## Python
 
 - [x] Run file (⌘R), with the project's virtual environment
-- [ ] Run selected lines
+- [x] Run the selection or the line (⇧⌘R)
 - [ ] Choose a different virtual environment
 - [ ] Format and sort imports with Ruff on save
 - [ ] Parameter hints while typing a call
@@ -97,7 +97,8 @@ web.
 ## Shell
 
 - [ ] ShellCheck and shfmt
-- [ ] Run selected lines in the terminal
+- [x] Run a typed command without a terminal (⌘K)
+- [x] Run the selection or the line (⇧⌘R)
 - [ ] Offer to make a new script executable
 
 ## Web
@@ -111,6 +112,13 @@ web.
 - [ ] Rename both tags together
 - [ ] Image preview tabs
 - [ ] Markdown preview
+
+## Understanding a big project
+
+- [x] Import tree (⌃⌘4): imports and users of the open file
+- [x] Next.js routes, import circles, broken imports, files nothing imports
+- [ ] Imports between the packages of a monorepo
+- [ ] Unused exports, not only unused files
 
 ## Editor comfort
 
