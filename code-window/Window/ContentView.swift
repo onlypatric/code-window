@@ -61,6 +61,10 @@ struct ContentView: View {
             }
             .frame(minWidth: 400, minHeight: 250)
         }
+        .inspector(isPresented: $model.preview.isVisible) {
+            PreviewPanel(window: model, model: model.preview)
+                .inspectorColumnWidth(min: 280, ideal: 420, max: 900)
+        }
         .navigationTitle(model.title)
         .toolbar { WindowToolbar(model: model) }
         .overlay(alignment: .top) {
@@ -147,6 +151,25 @@ private struct WindowToolbar: ToolbarContent {
         }
         if model.folder != nil {
             ToolbarItem(placement: .primaryAction) { GitButton(model: model) }
+        }
+        if !model.packageScripts.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Scripts", systemImage: "shippingbox") {
+                    ForEach(model.packageScripts) { package in
+                        Section(package.folder.lastPathComponent) {
+                            ForEach(package.scripts) { script in
+                                Button(script.name) { model.run(script, of: package) }
+                            }
+                        }
+                    }
+                }
+                .help("Run a package.json script")
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Preview", systemImage: "rectangle.righthalf.inset.filled") { model.togglePreview() }
+                .help("Component or page preview (⌥⌘P)")
+                .disabled(model.folder == nil)
         }
         ToolbarItem(placement: .primaryAction) {
             Button("New Terminal", systemImage: "terminal") { model.newTerminal() }

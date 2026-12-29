@@ -29,7 +29,7 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter-grammars/tree-sitter-markdown", exact: "0.5.4"),
     ],
     targets: [
-        .target(name: "Workspace"),
+        .target(name: "Workspace", resources: [.copy("Resources/preview.mjs")]),
         .target(name: "GitClient"),
         .target(name: "LanguageClient"),
         .testTarget(name: "LanguageClientTests", dependencies: ["LanguageClient"]),

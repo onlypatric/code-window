@@ -106,13 +106,18 @@ web.
 
 ## Web
 
-- [ ] `package.json` scripts as one-click runs
-- [ ] Live preview beside the code, reloading as you save
-- [ ] Prettier and ESLint, format on save
+- [x] `package.json` scripts as one-click runs
+- [x] React component previews with editable props
+- [ ] Several saved sets of props per component, shown side by side
+- [ ] Previews of async server components
+- [x] Live pages beside the code, from a dev server or an HTML file
+- [x] Prettier on save
+- [ ] ESLint fixes on save
 - [ ] Emmet
-- [ ] Color swatches in CSS, with the system color picker
+- [x] Color swatches, with a picker made for code
+- [ ] Tailwind class colors and suggestions
 - [x] Close HTML/JSX tags while typing
-- [ ] Rename both tags together
+- [x] Rename both tags together
 - [ ] Image preview tabs
 - [ ] Markdown preview
 

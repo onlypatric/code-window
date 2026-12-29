@@ -127,6 +127,25 @@ public struct LanguageTools: Sendable {
         }
     }
 
+    /// An npm package in the app's folder, or nil if it isn't there.
+    public func package(_ name: String) -> URL? {
+        let url = folder.appending(path: "node_modules/" + name)
+        return FileManager.default.fileExists(atPath: url.appending(path: "package.json").path(percentEncoded: false)) ? url : nil
+    }
+
+    /// Downloads npm packages into the app's folder, for tools that aren't
+    /// language servers.
+    @concurrent
+    public func install(packages: [String]) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let npm = program("npm") else { throw Missing(program: "node") }
+        let package = folder.appending(path: "package.json")
+        if !FileManager.default.fileExists(atPath: package.path(percentEncoded: false)) {
+            try Data(#"{"private":true,"description":"Language tools for Code Window"}"#.utf8).write(to: package)
+        }
+        try run(npm, ["install", "--no-audit", "--no-fund", "--ignore-scripts"] + packages)
+    }
+
     private func run(_ program: URL, _ arguments: [String]) throws {
         let process = Process(), output = Pipe()
         process.executableURL = program

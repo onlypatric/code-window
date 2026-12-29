@@ -364,6 +364,23 @@ struct RunCommands: Commands {
                 WindowModel.formatsPythonOnSave
             } set: { WindowModel.formatsPythonOnSave = $0 })
             Divider()
+            Toggle("Format Web Files on Save", isOn: Binding {
+                WindowModel.formatsWebOnSave
+            } set: { model?.setFormatsWebOnSave($0) })
+            Menu("Package Scripts") {
+                ForEach(model?.packageScripts ?? []) { package in
+                    Section(package.folder.lastPathComponent) {
+                        ForEach(package.scripts) { script in
+                            Button(script.name) { model?.run(script, of: package) }
+                        }
+                    }
+                }
+            }
+            .disabled(model?.packageScripts.isEmpty != false)
+            Button("Show or Hide Preview") { model?.togglePreview() }
+                .keyboardShortcut("p", modifiers: [.command, .option])
+                .disabled(model?.folder == nil)
+            Divider()
             Button("Make Script Executable") {
                 if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
             }

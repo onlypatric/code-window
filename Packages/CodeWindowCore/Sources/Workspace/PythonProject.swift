@@ -41,31 +41,9 @@ public enum PythonProject {
     /// couldn't, such as for a syntax error.
     @concurrent
     public static func tidy(_ text: String, file: URL, ruff: URL, environment: [String: String]) async -> String? {
-        let name = ["--stdin-filename", file.plainPath, "-"]
-        guard let sorted = filter(text, ruff, ["check", "--select", "I", "--fix-only", "--quiet", "--no-cache"] + name, environment)
+        let name = ["--stdin-filename", file.plainPath, "-"], folder = file.deletingLastPathComponent()
+        guard let sorted = TextFilter.apply(text, ruff, ["check", "--select", "I", "--fix-only", "--quiet", "--no-cache"] + name, folder, environment)
         else { return nil }
-        return filter(sorted, ruff, ["format", "--quiet", "--no-cache"] + name, environment)
-    }
-
-    private static func filter(_ input: String, _ program: URL, _ arguments: [String], _ environment: [String: String]) -> String? {
-        let process = Process(), inward = Pipe(), outward = Pipe()
-        process.executableURL = program
-        process.arguments = arguments
-        process.environment = environment
-        process.currentDirectoryURL = URL(filePath: arguments.dropLast().last ?? "/").deletingLastPathComponent()
-        process.standardInput = inward
-        process.standardOutput = outward
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        // Written from elsewhere, or a long file would fill both pipes and stop.
-        let writer = inward.fileHandleForWriting
-        DispatchQueue.global().async {
-            try? writer.write(contentsOf: Data(input.utf8))
-            try? writer.close()
-        }
-        let output = (try? outward.fileHandleForReading.readToEnd()) ?? Data()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, !output.isEmpty || input.isEmpty else { return nil }
-        return String(data: output, encoding: .utf8)
+        return TextFilter.apply(sorted, ruff, ["format", "--quiet", "--no-cache"] + name, folder, environment)
     }
 }

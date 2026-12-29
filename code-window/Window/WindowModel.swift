@@ -106,6 +106,7 @@ final class WindowModel {
     let run = RunModel()
     let imports = ImportsModel()
     let checker = ProjectChecker()
+    var preview = PreviewModel()
     /// The login shell's variables, read once when first needed.
     @ObservationIgnored private var shellEnvironment: Task<[String: String], Never>?
 
@@ -175,6 +176,8 @@ final class WindowModel {
             search.filesDidChange()
             imports.filesDidChange()
             checker.filesDidChange(change)
+            preview.filesDidChange(Array(change.files.keys))
+            if change.files.keys.contains(where: { $0.hasSuffix("/package.json") && !$0.contains("node_modules/") }) { loadPackageScripts() }
             intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
@@ -189,6 +192,7 @@ final class WindowModel {
         for session in tabs.compactMap(\.terminal) { session.terminate() }
         run.stop()
         checker.stop()
+        preview.close()
         git?.stop()
         git = nil
         intelligence?.stop()
@@ -472,6 +476,49 @@ final class WindowModel {
     /// Follows the folder's repository, once the folder is trusted.
     private(set) var git: GitModel?
 
+    // MARK: Web
+
+    private(set) var packageScripts: [PackageScripts] = []
+
+    /// Reads the scripts of the project's `package.json` files.
+    func loadPackageScripts() {
+        guard let folder else { return }
+        Task {
+            let paths = await filePaths().filter { ($0 as NSString).lastPathComponent == "package.json" && !$0.contains("node_modules/") }
+            let folders = paths.sorted { ($0.count, $0) < ($1.count, $1) }.prefix(12).map { path in
+                let part = (path as NSString).deletingLastPathComponent
+                return part.isEmpty ? folder : folder.appending(path: part, directoryHint: .isDirectory)
+            }
+            packageScripts = folders.compactMap { PackageScripts.read($0, project: folder) }
+        }
+    }
+
+    /// Scripts run in a terminal, where servers can stay and be stopped.
+    func run(_ script: PackageScripts.Script, of package: PackageScripts) {
+        guard saveAll() else { return }
+        newTerminal(in: package.folder, running: package.command(for: script))
+    }
+
+    var canPreviewComponent: Bool { selectedDocument.map { PreviewModel.canPreview($0.url) } == true }
+
+    func togglePreview() {
+        if preview.isVisible { return preview.isVisible = false }
+        // Building runs the project's own code.
+        whenTrusted { [self] in
+            preview.isVisible = true
+            if let url = selectedDocument?.url, url.pathExtension.lowercased() == "html" { preview.load(url.plainPath) }
+            else if let url = selectedDocument?.url, PreviewModel.canPreview(url) { preview.show(url) }
+        }
+    }
+
+    private func connectPreview() {
+        preview.project = { [weak self] in
+            guard let self, isTrusted, let shellEnvironment,
+                  let folder = folder ?? selectedDocument?.url.deletingLastPathComponent() else { return nil }
+            return (folder, shellEnvironment)
+        }
+    }
+
     // MARK: Python
 
     private var environmentKey: String { "python:" + (folder?.plainPath ?? "") }
@@ -517,16 +564,59 @@ final class WindowModel {
         set { UserDefaults.standard.set(newValue, forKey: "formatPythonOnSave") }
     }
 
-    /// Formats a saved Python file with Ruff and saves it again, unless it was
-    /// edited in the meantime.
+    static var formatsWebOnSave: Bool {
+        get { UserDefaults.standard.bool(forKey: "formatWebOnSave") }
+        set { UserDefaults.standard.set(newValue, forKey: "formatWebOnSave") }
+    }
+
+    /// Turns formatting on, downloading Prettier first if there's none.
+    func setFormatsWebOnSave(_ isOn: Bool) {
+        Self.formatsWebOnSave = isOn
+        guard isOn, isTrusted, let folder, let shellEnvironment else { return }
+        Task {
+            let tools = LanguageTools(environment: await shellEnvironment.value)
+            guard prettier(for: folder.appending(path: "package.json"), tools: tools) == nil else { return }
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Install Prettier?")
+            alert.informativeText = String(localized: "This project has none. A copy is downloaded into the app’s folder.")
+            alert.addButton(withTitle: String(localized: "Install"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return Self.formatsWebOnSave = false }
+            do { try await tools.install(packages: ["prettier@3"]) } catch { errorMessage = error.localizedDescription }
+        }
+    }
+
+    /// The project's own Prettier, from the file's folder up, or else the app's.
+    private func prettier(for file: URL, tools: LanguageTools) -> URL? {
+        var directory = file.deletingLastPathComponent()
+        while let folder, directory.plainPath == folder.plainPath || directory.isInside(folder) {
+            let own = directory.appending(path: "node_modules/prettier/bin/prettier.cjs", directoryHint: .notDirectory)
+            if FileManager.default.fileExists(atPath: own.plainPath) { return own }
+            if directory.plainPath == folder.plainPath { break }
+            directory = directory.deletingLastPathComponent()
+        }
+        return tools.package("prettier")?.appending(path: "bin/prettier.cjs", directoryHint: .notDirectory)
+    }
+
+    /// Formats a saved file and saves it again, unless it was edited in the
+    /// meantime.
     private func tidy(_ document: Document) {
         guard let folder, isTrusted, let shellEnvironment, let editor = document.editor else { return }
         let revision = editor.revision, text = editor.text
         Task {
             let environment = await shellEnvironment.value
-            guard let command = LanguageTools(environment: environment).command(for: .ruff, project: folder),
-                  let tidied = await PythonProject.tidy(text, file: document.url, ruff: command.executable, environment: command.environment),
-                  editor.revision == revision, tidied != text else { return }
+            let tools = LanguageTools(environment: environment)
+            let result: String?
+            if document.language == .python {
+                guard let command = tools.command(for: .ruff, project: folder) else { return }
+                result = await PythonProject.tidy(text, file: document.url, ruff: command.executable, environment: command.environment)
+            } else {
+                guard let prettier = prettier(for: document.url, tools: tools) else { return }
+                result = await TextFilter.run(
+                    text, through: URL(filePath: "/usr/bin/env"), ["node", prettier.plainPath, "--stdin-filepath", document.url.plainPath],
+                    in: folder, environment: environment)
+            }
+            guard let tidied = result, editor.revision == revision, tidied != text else { return }
             let whole = PositionRange(start: editor.position(0), end: editor.position((editor.textView.string as NSString).length))
             editor.apply([Edit(range: whole, newText: tidied)])
             _ = try? document.save()
@@ -554,6 +644,8 @@ final class WindowModel {
     private func startGit() {
         guard git == nil, let folder else { return }
         let environment = loadEnvironment(in: folder)
+        connectPreview()
+        loadPackageScripts()
         shellEnvironment = environment
         let intelligence = CodeIntelligence(folder: folder, environment: environment)
         self.intelligence = intelligence
@@ -1242,7 +1334,10 @@ final class WindowModel {
         do {
             let isSaved = try document.save(overwriting: overwriting)
             if !isSaved { select(.file(document)) }
-            else if document.language == .python, Self.formatsPythonOnSave { tidy(document) }
+            else if document.language == .python ? Self.formatsPythonOnSave
+                : Self.formatsWebOnSave && [.javascript, .typescript, .tsx, .html, .css, .json, .markdown].contains(document.language) {
+                tidy(document)
+            }
             return isSaved
         } catch {
             errorMessage = error.localizedDescription

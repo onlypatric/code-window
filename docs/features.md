@@ -243,3 +243,37 @@ line after `(` or a comma.
 
 ⌘-click something like `src/a.ts:12` to open it there.
 
+## Component previews
+
+⌥⌘P opens a panel beside the code. With a `.tsx` or `.jsx` file open it builds
+that file's components and draws one, following the file you're editing unless
+you pin it. It builds again when a file it uses changes.
+
+- **Props** come from the component's TypeScript types: fields, switches and
+  menus, and JSON for objects. Callbacks are listed when they're called. The
+  values are remembered for each component.
+- **Styles:** the app's global stylesheet is included, run through the project's
+  PostCSS, so Tailwind works. CSS modules, path aliases, images and files in
+  `public` work too.
+- **Next.js:** links, images, fonts and navigation are stand-ins that report
+  what they were asked to do.
+- **Size and appearance:** phone, tablet or desktop width, light or dark.
+
+It needs React in the project, and esbuild, which the panel offers to download.
+It isn't the app's real server: async server components, API routes and server
+actions don't run. Building runs the project's own code, so the folder has to be
+trusted.
+
+## Pages and scripts
+
+The panel's Page side shows a dev server, such as `localhost:3000`, or an HTML
+file that reloads as you save. The toolbar's box menu runs `package.json` scripts
+in a terminal, with npm, pnpm, yarn or bun according to the lock file.
+
+## Editing for the web
+
+- Renaming one tag of a pair renames the other.
+- Colors have a bar under them. Click it for a picker that writes hex, `rgb`,
+  `hsl` or `oklch`, offers the file's other colors and picks from the screen.
+- Run ▸ Format Web Files on Save uses the project's Prettier, or downloads one.
+

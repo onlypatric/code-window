@@ -82,6 +82,7 @@ final class CodeTextView: NSTextView {
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).intersection(rect).fill()
         }
         drawMatches()
+        drawColors()
         drawCursors()
         drawProblems(in: rect)
         drawProblemMessages()
@@ -253,6 +254,10 @@ final class CodeTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         editor?.closePanels()
+        if event.modifierFlags.intersection([.command, .option, .shift, .control]).isEmpty, event.clickCount == 1,
+           let literal = colorBar(at: convert(event.locationInWindow, from: nil)) {
+            return editColor(literal)
+        }
         // Option-click adds a cursor. Option-drag still selects a column.
         if event.modifierFlags.intersection([.command, .option, .shift, .control]) == .option, event.clickCount == 1,
            window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: .distantFuture, inMode: .eventTracking, dequeue: false)?.type == .leftMouseUp {
@@ -329,6 +334,9 @@ final class CodeTextView: NSTextView {
             menu.addItem(.separator())
         }
         if let model = editor?.document?.window {
+            if let literal = color(at: selectedRange().location) {
+                menu.addItem(MenuAction.item(String(localized: "Edit Color…")) { [weak self] in self?.editColor(literal) })
+            }
             menu.addItem(MenuAction.item(String(localized: "Copy Path with Line Numbers")) { model.copyReference() })
             if let document = editor?.document, let editor {
                 let line = editor.lines.line(at: selectedRange().location)
@@ -396,6 +404,8 @@ final class CodeTextView: NSTextView {
             let text = contents
             return changeAtCursors { rules.typing(typed, in: text, selection: $0) ?? MultiCursor.replacing($0, with: typed) }
         }
+        let linked = replacementRange.location == NSNotFound ? typed.flatMap { linkedTag(replacing: selectedRange(), with: $0) } : nil
+        defer { linked?() }
         if hasMarkedText() || replacementRange.location != NSNotFound || typed == nil
             || !perform(rules.typing(typed ?? "", in: contents, selection: selectedRange())) {
             super.insertText(string, replacementRange: replacementRange)
@@ -437,6 +447,11 @@ final class CodeTextView: NSTextView {
     }
 
     override func deleteBackward(_ sender: Any?) {
+        let selection = selectedRange()
+        let removed = selection.length > 0 ? selection : NSRange(location: max(0, selection.location - 1), length: min(1, selection.location))
+        // Only when what goes is part of a name.
+        let linked = removed.length > 0 && TagPair.isName(contents.substring(with: removed)) ? linkedTag(replacing: removed, with: "") : nil
+        defer { linked?() }
         if hasMarkedText() || !perform(rules.deleteBackward(in: contents, selection: selectedRange())) { super.deleteBackward(sender) }
         editor?.completions.didDelete()
         editor?.signatures.didDelete()
