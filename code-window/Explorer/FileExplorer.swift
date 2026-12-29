@@ -237,6 +237,7 @@ private struct FileMenu: View {
         if SourceLanguage(fileName: item.name) == .shell {
             Button("Make Executable") { model.makeExecutable(item.url) }
         }
+        Button("Copy Relative Path") { model.copy(model.relativePath(of: item.url)) }
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(item.url.plainPath, forType: .string)

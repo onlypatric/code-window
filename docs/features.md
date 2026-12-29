@@ -173,3 +173,29 @@ the editor doesn't know.
 Renaming updates imports too. Moves can't be undone with ⌘Z; drag back instead.
 Imports are only updated in a trusted folder with the TypeScript tools installed.
 
+## Problems in the whole project
+
+Open files are checked live by their language servers. Opening Problems (⌃⌘3)
+also checks every file, in a trusted folder:
+
+| Files | Checked with |
+| --- | --- |
+| Each `tsconfig.json`, up to 12 | The project's own `tsc`, or else the app's copy |
+| Python | `ty` and `ruff`, from the virtual environment or the app's copy |
+
+From then on it checks again after files change, such as after an assistant's
+edits, and the toolbar counts what it finds. JavaScript outside a `tsconfig.json`
+and shell scripts aren't checked. Checkers have to be installed first; opening a
+file of that language offers to.
+
+## Changed lines
+
+A green bar marks an added line, a blue one a changed line and a red wedge a
+removed one, compared with the last commit. ⌥F8 and ⌥⇧F8 go between changes.
+The Git tab shows what was there before.
+
+## Pointing an assistant at code
+
+⌥⌘C copies where you are as `src/lib/money.ts:3`, or `:3-9` for a selection.
+The explorer's menu copies a file's relative path.
+

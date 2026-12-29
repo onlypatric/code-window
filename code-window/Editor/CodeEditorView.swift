@@ -113,6 +113,8 @@ final class GutterView: NSView {
             if severities[line] != .error { severities[line] = problem.severity }
         }
 
+        let changes = editor.document?.changes ?? LineChanges()
+
         func draw(line: Int, in frame: NSRect) {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: Self.font,
@@ -124,6 +126,21 @@ final class GutterView: NSView {
             let y = convert(NSPoint(x: 0, y: frame.midY + textView.textContainerOrigin.y), from: textView).y
             number.draw(at: NSPoint(x: bounds.width - Self.padding - size.width, y: y - size.height / 2),
                         withAttributes: attributes)
+            // A bar beside each changed line, and a wedge where lines are gone.
+            let top = convert(NSPoint(x: 0, y: frame.minY + textView.textContainerOrigin.y), from: textView).y
+            if let kind = changes.lines[line] {
+                (kind == .added ? NSColor.systemGreen : .systemBlue).setFill()
+                NSRect(x: bounds.width - 4, y: top, width: 3, height: frame.height).fill()
+            }
+            for (before, edge) in [(line, top), (line + 1, top + frame.height)] where changes.removedBefore.contains(before) {
+                if before > line, before < editor.lines.count { continue }
+                NSColor.systemRed.setFill()
+                let wedge = NSBezierPath()
+                wedge.move(to: NSPoint(x: bounds.width - 7, y: edge - 3))
+                wedge.line(to: NSPoint(x: bounds.width - 1, y: edge))
+                wedge.line(to: NSPoint(x: bounds.width - 7, y: edge + 3))
+                wedge.fill()
+            }
             if let severity {
                 (severity == .error ? NSColor.systemRed : .systemYellow).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 3, y: y - 2.5, width: 5, height: 5)).fill()

@@ -3,6 +3,22 @@ import Testing
 @testable import GitClient
 
 struct ReadingTests {
+    @Test func comparesWithTheLastCommit() async throws {
+        let test = try await TestRepository()
+        let url = test.repository.root.appending(path: "a [1].txt", directoryHint: .notDirectory)
+        try test.write("a [1].txt", "one\n")
+        #expect(try await test.repository.committedText(of: url) == nil)
+        try test.write(".gitignore", "secret\n")
+        try await test.commitAll("First")
+        try test.write("a [1].txt", "two\n")
+        #expect(try await test.repository.committedText(of: url) == "one\n")
+        for (name, expected) in [("new", ""), ("secret", nil as String?)] {
+            try test.write(name, "x")
+            let url = test.repository.root.appending(path: name, directoryHint: .notDirectory)
+            #expect(try await test.repository.committedText(of: url) == expected)
+        }
+    }
+
     @Test func aNewRepositoryHasNoCommits() async throws {
         let test = try await TestRepository()
         try test.write("a b/è 👋.txt", "one\ntwo")

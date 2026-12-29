@@ -35,7 +35,7 @@ using system components as they are and leaving things out.
 | Area | Built with | Notes |
 | --- | --- | --- |
 | Window | `NavigationSplitView` | Sidebar and content |
-| Sidebar | System sidebar | Files, Search, Problems |
+| Sidebar | System sidebar | Files, Search, Problems, Imports |
 | Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
 | Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
 | Editor | `NSTextView` | See [Architecture](architecture.md#editor) |
@@ -117,6 +117,10 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Focus another pane | ⌃⌘arrows |
 | Zoom pane | ⌃⌘Return |
 | Next / previous problem | F8 / ⇧F8 |
+| Next / previous change | ⌥F8 / ⌥⇧F8 |
+| Copy path with line numbers | ⌥⌘C |
+| Run file / selection / typed command | ⌘R / ⇧⌘R / ⌘K |
+| Run in a terminal / stop | ⌥⌘R / ⌃⌘. |
 | Select next occurrence | ⌘D |
 | Go to definition | ⌃⌘J, or ⌘-click |
 | Find references | ⌃⌘R |
@@ -127,7 +131,6 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Quick fix | ⌘. |
 | Rename symbol | ⌃⌘E |
 | Format file | ⌥⇧F |
-| Run | ⌘R |
 | Commit | ⌘Return, in the commit message field |
 
 ⌘P is free because the app doesn't print. ShellSwift uses ⌥⌘W to close a window;

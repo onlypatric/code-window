@@ -59,6 +59,11 @@ final class GitModel: Identifiable {
     private var excludedChunks: [String: Set<String>] = [:]
     @ObservationIgnored private var lastStaged: Set<String> = []
 
+    /// Called when there's another last commit than before.
+    @ObservationIgnored var onHeadChange: (() -> Void)?
+    /// The last committed version of a file.
+    func committedText(of url: URL) async -> String? { (try? await repository?.committedText(of: url)) ?? nil }
+
     /// Saves all open files. Returns false if one couldn't be saved.
     @ObservationIgnored var saveOpenFiles: (() -> Bool)?
     /// Types a command into a terminal tab, for logins that need a person.
@@ -130,6 +135,8 @@ final class GitModel: Identifiable {
             let new = try await repository.state(limit: limit)
             (self.undo, self.redo) = (try await undo, try await redo)
             followStaging(new)
+            let hasMoved = phase != .ready || new.head != state.head
+            defer { if hasMoved { onHeadChange?() } }
             if new != state {
                 // A new commit drops into place.
                 let isCalm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || phase == .loading

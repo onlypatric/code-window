@@ -19,6 +19,9 @@ You're welcome to read the code, use it or fork it under the
 - Edits files in tabs and split panes (up to 4 × 4), with highlighting and
   multiple cursors
 - Gives completion, errors, go to definition and rename for Python and web languages
+- Checks the whole project, so errors in files you haven't opened show too
+- Marks the lines that changed since the last commit, and copies a path with
+  line numbers to paste into an AI assistant
 - Runs Python, shell, JavaScript and TypeScript files, a selection, or a line you
   type, and shows the output under the editor. No terminal needed
 - Shows the import tree of a JavaScript or TypeScript project: what a file

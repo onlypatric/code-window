@@ -232,6 +232,21 @@ public struct Repository: Sendable {
 
     /// All files in a folder that `.gitignore` doesn't leave out, relative to
     /// that folder.
+    /// A file as it was last committed, to compare the current one with. Empty
+    /// for a new file, and nil if there's nothing to compare with.
+    public func committedText(of url: URL) async throws -> String? {
+        let prefix = root.path(percentEncoded: false)
+        let full = url.path(percentEncoded: false)
+        let start = prefix.hasSuffix("/") ? prefix : prefix + "/"
+        guard full.hasPrefix(start), try await git.attempt(["rev-parse", "--verify", "-q", "HEAD"]).isSuccess else { return nil }
+        let path = String(full.dropFirst(start.count))
+        let shown = try await git.attempt(["show", "HEAD:" + path])
+        if shown.isSuccess { return shown.text }
+        // Ignored files are never committed, so they aren't marked as new.
+        let ignored = try await git.attempt(["check-ignore", "-q", "--", path], extra: ["GIT_LITERAL_PATHSPECS": "0"])
+        return ignored.status == 1 ? "" : nil
+    }
+
     public func fileNames(in folder: URL) async throws -> [String] {
         let output = try await Git(folder: folder, environment: git.environment)
             .run("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")

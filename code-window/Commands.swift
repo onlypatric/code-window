@@ -87,6 +87,10 @@ struct EditorCommands: Commands {
             }
             .disabled(model?.selected == nil)
 
+            Button("Copy Path with Line Numbers") { model?.copyReference() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(model?.selectedDocument == nil)
+
             Button("Find in Folder…") { model?.showSearch() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
@@ -278,6 +282,17 @@ struct GoCommands: Commands {
             Button("Previous Problem") { model?.goToProblem(forward: false) }
                 .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: .shift)
                 .disabled(model?.documents.isEmpty != false)
+            Button("Next Change") { model?.goToChange(forward: true) }
+                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: .option)
+                .disabled(model?.selectedDocument == nil)
+            Button("Previous Change") { model?.goToChange(forward: false) }
+                .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!)), modifiers: [.option, .shift])
+                .disabled(model?.selectedDocument == nil)
+            Button("Check Project") {
+                model?.show(.problems)
+                model?.checkProject()
+            }
+            .disabled(model?.folder == nil)
             Divider()
             Button("Go to Definition") { model?.goToDefinition() }
                 .keyboardShortcut("j", modifiers: [.control, .command])

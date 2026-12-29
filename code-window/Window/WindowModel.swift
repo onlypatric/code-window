@@ -101,6 +101,7 @@ final class WindowModel {
     let search = SearchModel()
     let run = RunModel()
     let imports = ImportsModel()
+    let checker = ProjectChecker()
     /// The login shell's variables, read once when first needed.
     @ObservationIgnored private var shellEnvironment: Task<[String: String], Never>?
 
@@ -169,6 +170,7 @@ final class WindowModel {
             git?.refresh()
             search.filesDidChange()
             imports.filesDidChange()
+            checker.filesDidChange(change)
             intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
@@ -182,6 +184,7 @@ final class WindowModel {
         saveSession()
         for session in tabs.compactMap(\.terminal) { session.terminate() }
         run.stop()
+        checker.stop()
         git?.stop()
         git = nil
         intelligence?.stop()
@@ -273,6 +276,63 @@ final class WindowModel {
         for document in documents { Task { await document.load() } }
     }
 
+    // MARK: Review
+
+    /// Checks every file of the project, not only the open ones.
+    func checkProject() {
+        guard let folder, isTrusted, let shellEnvironment else { return }
+        checker.check(folder: folder, environment: shellEnvironment) { [weak self] in await self?.filePaths() ?? [] }
+    }
+
+    /// Problems in files that aren't open. Open ones have live ones.
+    var problemsElsewhere: [CheckedProblem] {
+        guard let folder else { return [] }
+        let open = Set(documents.map { $0.url.plainPath })
+        return checker.problems.filter { !open.contains(folder.plainPath + "/" + $0.path) }
+    }
+
+    func open(_ problem: CheckedProblem) {
+        guard let folder else { return }
+        let position = Position(line: problem.line - 1, character: problem.column - 1)
+        open(folder.appending(path: problem.path, directoryHint: .notDirectory),
+             showing: .lines(PositionRange(start: position, end: position)))
+    }
+
+    /// Copies where the cursor or selection is, as `src/a.ts:3-9`, to point an
+    /// assistant or a person at it.
+    func copyReference() {
+        guard let document = selectedDocument, let textView = document.editor?.textView, let lines = document.editor?.lines
+        else { return NSSound.beep() }
+        let selection = textView.selectedRange()
+        let first = lines.line(at: selection.location) + 1
+        // A selection up to the start of a line doesn't include that line.
+        let last = lines.line(at: max(selection.location, NSMaxRange(selection) - 1)) + 1
+        let range = last > first ? "\(first)-\(last)" : "\(first)"
+        copy(relativePath(of: document.url) + ":" + range)
+    }
+
+    func relativePath(of url: URL) -> String {
+        guard let folder, url != folder, url.isInside(folder) else { return url.plainPath }
+        return String(url.plainPath.dropFirst(folder.plainPath.count + 1))
+    }
+
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Moves the cursor to the next or previous block of changed lines.
+    func goToChange(forward: Bool) {
+        guard let document = selectedDocument, let editor = document.editor, !document.changes.isEmpty
+        else { return NSSound.beep() }
+        let current = editor.lines.line(at: editor.textView.selectedRange().location)
+        let starts = document.changes.starts
+        guard let line = forward ? starts.first(where: { $0 > current }) ?? starts.first
+                                 : starts.last(where: { $0 < current }) ?? starts.last else { return }
+        let position = Position(line: min(line, editor.lines.count - 1), character: 0)
+        document.show(.lines(PositionRange(start: position, end: position)))
+    }
+
     // MARK: Git
 
     /// Runs the language servers, once the folder is trusted.
@@ -292,6 +352,9 @@ final class WindowModel {
         model.runInTerminal = { [weak self] in self?.newTerminal(running: $0) }
         model.saveOpenFiles = { [weak self] in self?.saveAll() ?? true }
         git = model
+        model.onHeadChange = { [weak self] in
+            for document in self?.documents ?? [] { document.loadCommitted() }
+        }
         model.start()
     }
 
@@ -724,7 +787,9 @@ final class WindowModel {
 
     /// The errors and warnings in all open files.
     var problemCounts: (errors: Int, warnings: Int) {
-        documents.reduce(into: (0, 0)) { counts, document in
+        let elsewhere = problemsElsewhere
+        let errors = elsewhere.count { $0.severity == .error }
+        return documents.reduce(into: (errors, elsewhere.count - errors)) { counts, document in
             for problem in document.problems {
                 if problem.severity == .error { counts.0 += 1 }
                 if problem.severity == .warning { counts.1 += 1 }

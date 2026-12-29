@@ -67,7 +67,7 @@ web.
 - [x] The message written after the line, dimmed
 - [x] Colored marks on tabs
 - [ ] Colored marks on files in the explorer
-- [ ] Problems for files that aren't open (ask the server for the workspace)
+- [x] Problems for files that aren't open (⌃⌘3 checks the project)
 - [ ] Marks beside the scroll bar showing where problems and matches are
 - [ ] Click a `file:line` in terminal output to jump there
 - [ ] Python traceback lines become links
@@ -120,13 +120,21 @@ web.
 - [ ] Imports between the packages of a monorepo
 - [ ] Unused exports, not only unused files
 
+## Reviewing what an AI wrote
+
+- [x] Errors and warnings from the whole project, following changes on disk
+- [x] Copy a path with line numbers (⌥⌘C), and a relative path from the explorer
+- [x] Move files by dragging, with imports updated, and drop folders from Finder
+- [ ] A list of changed files with their problems, to review one by one
+
 ## Editor comfort
 
 - [ ] Folding
 - [ ] Sticky scroll: the current function's first line stays on top
 - [ ] Indent guides
 - [ ] Soft wrap switch (⌥Z)
-- [ ] Gutter change bars for Git, with revert and stage per hunk
+- [x] Gutter change bars for Git, with ⌥F8 to the next change
+- [ ] Revert or stage a block from its bar, and see what was there before
 - [ ] Blame for the current line
 - [ ] Snippets
 - [ ] A switch to show hidden files in the explorer

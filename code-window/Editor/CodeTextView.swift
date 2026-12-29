@@ -328,6 +328,10 @@ final class CodeTextView: NSTextView {
             menu.addItem(MenuAction.item(String(localized: "Format File")) { model.formatFile() })
             menu.addItem(.separator())
         }
+        if let model = editor?.document?.window {
+            menu.addItem(MenuAction.item(String(localized: "Copy Path with Line Numbers")) { model.copyReference() })
+            menu.addItem(.separator())
+        }
         for (title, action) in [(String(localized: "Cut"), #selector(cut(_:))), (String(localized: "Copy"), #selector(copy(_:))), (String(localized: "Paste"), #selector(paste(_:)))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }

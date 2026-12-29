@@ -79,6 +79,10 @@ Later: signature help, inlay hints, semantic colors.
 7. **TypeScript's memory is what it needs.** Go's `GOGC` and `GOMEMLIMIT` saved less than
    5% on VS Code's source and made it slower, so they aren't set.
 
+Files that aren't open are checked with the command line tools instead, because
+that covers a whole project reliably. See
+[Problems in the whole project](features.md#problems-in-the-whole-project).
+
 ## Web
 
 ### Editing

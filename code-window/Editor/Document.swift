@@ -34,6 +34,41 @@ final class Document: Identifiable {
     /// The file changed on disk while it had edits here, so saving has to ask.
     var hasConflict = false
 
+    /// The lines that differ from the last commit.
+    @ObservationIgnored private(set) var changes = LineChanges()
+    @ObservationIgnored private var committed: String?
+    @ObservationIgnored private var compareTask: Task<Void, Never>?
+
+    /// Reads the last committed version again.
+    func loadCommitted() {
+        guard state == .ready, let git = window?.git else { return }
+        Task {
+            committed = await git.committedText(of: url)
+            compare(after: .zero)
+        }
+    }
+
+    private func compare(after delay: Duration) {
+        compareTask?.cancel()
+        compareTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, let editor else { return }
+            let new: LineChanges = if let committed, editor.lines.count < 20_000 {
+                await Self.changes(from: committed, to: editor.text)
+            } else {
+                LineChanges()
+            }
+            guard !Task.isCancelled, new != changes else { return }
+            changes = new
+            editor.view.gutter.needsDisplay = true
+        }
+    }
+
+    @concurrent
+    private nonisolated static func changes(from old: String, to new: String) async -> LineChanges {
+        LineChanges(from: old, to: new)
+    }
+
     /// What the language servers found, in the order of the text.
     var problems: [Problem] = []
     /// The window this file is open in.
@@ -113,6 +148,7 @@ final class Document: Identifiable {
             state = .ready
             if highlights, let language { editor.startHighlighting(language) }
             editor.isHighlightable = highlights
+            loadCommitted()
             if let placeToShow { show(placeToShow) }
             placeToShow = nil
             intelligence?.didOpen(self)
@@ -206,6 +242,7 @@ final class Document: Identifiable {
 
     /// Called by the editor after every change to the text.
     func textDidChange(length: Int) {
+        if committed != nil { compare(after: .milliseconds(250)) }
         // Only text of the same length can be the saved text again.
         let dirty = length != savedLength || editor?.text.hashValue != savedHash
         guard dirty != isDirty else { return }
