@@ -49,7 +49,7 @@ struct ImportsPanel: View {
             Section {
                 let routes = graph.routes(using: path)
                 if !routes.isEmpty {
-                    DisclosureGroup("On \(routes.count) routes") {
+                    DisclosureGroup("Used on ^[\(routes.count) route](inflect: true)") {
                         ForEach(routes, id: \.path) { route in
                             ImportedFileRow(window: window, path: route.path, title: route.address)
                         }

@@ -158,6 +158,9 @@ final class WindowModel {
         // A preview can't put up an alert while its window is being made.
         isAskingForTrust = !isTrusted && ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1"
 
+        UserDefaults.standard.set(folder.plainPath, forKey: "lastFolder")
+        if tabs.isEmpty { restoreSession() }
+
         // Listen first, so no change is missed while reading.
         let changes = FolderWatcher.changes(in: folder)
         root.isExpanded = true
@@ -176,6 +179,7 @@ final class WindowModel {
     /// Lets go of everything, so a closed window uses no memory and its
     /// discarded edits aren't asked about when quitting.
     func windowDidClose() {
+        saveSession()
         for session in tabs.compactMap(\.terminal) { session.terminate() }
         run.stop()
         git?.stop()
@@ -212,6 +216,61 @@ final class WindowModel {
             waitingForTrust = action
             isAskingForTrust = true
         }
+    }
+
+    // MARK: Session
+
+    /// Remembers the open files and their arrangement. Terminals and Git
+    /// start fresh, so they're left out.
+    func saveSession() {
+        guard let folder else { return }
+        func part(_ tree: PaneTree<Pane.ID>) -> SavedSession.Part {
+            switch tree {
+            case .pane(let id):
+                let documents = panes[id]?.tabs.compactMap(\.document) ?? []
+                let files = documents.map {
+                    SavedSession.File(path: $0.url.plainPath, line: max(0, $0.cursor.line - 1), column: max(0, $0.cursor.column - 1))
+                }
+                return .pane(files: files, selected: documents.firstIndex { $0.id == panes[id]?.selectedID }, isActive: id == activePaneID)
+            case .split(let axis, let children, let fractions):
+                return .split(isHorizontal: axis == .horizontal, parts: children.map(part), fractions: fractions)
+            }
+        }
+        let layout = part(layout).keeping { _ in true }
+        SavedSession.save(layout.map { SavedSession(layout: $0) }, for: folder)
+    }
+
+    private func restoreSession() {
+        guard let folder, let saved = SavedSession.load(for: folder),
+              let layout = saved.layout.keeping({ FileManager.default.fileExists(atPath: $0) })
+        else { return }
+        var restored: [Pane.ID: Pane] = [:]
+        var active: Pane.ID?
+        var documents: [Document] = []
+        func tree(_ part: SavedSession.Part) -> PaneTree<Pane.ID> {
+            switch part {
+            case .pane(let files, let selected, let isActive):
+                let pane = Pane()
+                for file in files {
+                    let document = makeDocument(URL(filePath: file.path, directoryHint: .notDirectory))
+                    let position = Position(line: file.line, character: file.column)
+                    document.show(.lines(PositionRange(start: position, end: position)))
+                    pane.tabs.append(.file(document))
+                    documents.append(document)
+                }
+                pane.selectedID = pane.tabs[min(selected ?? 0, pane.tabs.count - 1)].id
+                restored[pane.id] = pane
+                if isActive { active = pane.id }
+                return .pane(pane.id)
+            case .split(let isHorizontal, let parts, let fractions):
+                return .split(isHorizontal ? .horizontal : .vertical, parts.map(tree), fractions)
+            }
+        }
+        self.layout = tree(layout)
+        panes = restored
+        activePaneID = active ?? self.layout.ids[0]
+        if let tab = activePane.selected { activate(tab) }
+        for document in documents { Task { await document.load() } }
     }
 
     // MARK: Git

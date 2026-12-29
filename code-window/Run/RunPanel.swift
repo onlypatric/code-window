@@ -14,7 +14,7 @@ struct RunPanel: View {
             header
             OutputView(text: model.failure ?? model.output)
             Divider()
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 Text(verbatim: model.isRunning ? "›" : model.language == .bash ? "$" : ">>>")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(.secondary)

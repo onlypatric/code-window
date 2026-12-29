@@ -31,6 +31,17 @@ struct ContentView: View {
     @State private var model = WindowModel()
     @Environment(\.openWindow) private var openWindow
 
+    /// Only the first window of a launch goes back to the last folder.
+    private static var hasLaunched = false
+
+    private func reopenLastFolder() {
+        defer { Self.hasLaunched = true }
+        guard !Self.hasLaunched, folder == nil, ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1",
+              let path = UserDefaults.standard.string(forKey: "lastFolder"), FileManager.default.fileExists(atPath: path)
+        else { return }
+        folder = URL(filePath: path, directoryHint: .isDirectory)
+    }
+
     var body: some View {
         let openFolder = OpenFolderAction(window: $folder, openWindow: openWindow)
         NavigationSplitView(columnVisibility: $model.columnVisibility) {
@@ -63,6 +74,7 @@ struct ContentView: View {
         .focusedSceneValue(model)
         .focusedSceneValue(\.openFolder, openFolder)
         .task(id: folder) { await model.follow(folder) }
+        .task { reopenLastFolder() }
         .background { PaneClickMonitor(model: model) }
         .onDisappear { model.windowDidClose() }
     }

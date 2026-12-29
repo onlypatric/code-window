@@ -22,6 +22,11 @@ import SwiftUI
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// In case the app ends without a chance to save then.
+    func applicationWillResignActive(_ notification: Notification) {
+        WindowModel.all.forEach { $0.saveSession() }
+    }
+
     /// Quitting would lose unsaved edits, so ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let count = WindowModel.all.flatMap(\.documents).count(where: \.isDirty)
@@ -54,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Ends every shell, so nothing keeps running unseen.
     func applicationWillTerminate(_ notification: Notification) {
+        WindowModel.all.forEach { $0.saveSession() }
         TerminalSession.terminateAll(WindowModel.all.flatMap(\.tabs).compactMap(\.terminal))
     }
 }
