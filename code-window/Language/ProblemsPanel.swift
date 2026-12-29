@@ -25,7 +25,7 @@ struct ProblemsPanel: View {
                                     window.open(document.url, showing: .range(problem.range))
                                 }
                                 .contextMenu {
-                                    Button("Copy for Claude") { window.copyForAssistant([window.reportItem(problem, in: document)]) }
+                                    Button("Copy for Agents") { window.copyForAssistant([window.reportItem(problem, in: document)]) }
                                 }
                             }
                         }
@@ -38,7 +38,7 @@ struct ProblemsPanel: View {
                                     window.open(problem)
                                 }
                                 .contextMenu {
-                                    Button("Copy for Claude") { window.copyForAssistant([window.reportItem(problem)]) }
+                                    Button("Copy for Agents") { window.copyForAssistant([window.reportItem(problem)]) }
                                     Button("Copy This File’s Problems") { window.copyForAssistant(problems.map { window.reportItem($0) }) }
                                 }
                             }
@@ -82,10 +82,10 @@ struct ProblemsPanel: View {
                 Text("Open files only")
             }
             Spacer(minLength: 4)
-            Button("Copy All for Claude", systemImage: "doc.on.clipboard") { window.copyAllProblems() }
+            Button("Copy All for Agents", systemImage: "doc.on.clipboard") { window.copyAllProblems() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Copy All for Claude (⌃⌘C)")
+                .help("Copy All for Agents (⌃⌘C)")
             Button("Check Project", systemImage: "arrow.clockwise") { window.checkProject() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)

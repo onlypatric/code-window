@@ -69,10 +69,10 @@ struct RunPanel: View {
                     .help("Run Again")
                     .disabled(model.script == nil)
             }
-            Button("Copy for Claude", systemImage: "doc.on.clipboard") {
+            Button("Copy for Agents", systemImage: "doc.on.clipboard") {
                 if let report = model.report { window.copy(report) }
             }
-            .help("Copy the command and its output for Claude")
+            .help("Copy the command and its output for Agents")
             .disabled(model.output.isEmpty)
             Button("Clear", systemImage: "trash") { model.clear() }
                 .help("Clear Output")

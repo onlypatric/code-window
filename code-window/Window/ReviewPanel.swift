@@ -17,8 +17,7 @@ struct ReviewPanel: View {
         if let git = window.git, git.phase == .ready {
             let files = window.filesToReview
             if files.isEmpty {
-                ContentUnavailableView("Nothing to Review", systemImage: "checkmark.circle",
-                                       description: Text("Everything is committed."))
+                ContentUnavailableView("Nothing to Review", systemImage: "checkmark.circle")
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -35,8 +34,7 @@ struct ReviewPanel: View {
                 }
             }
         } else {
-            ContentUnavailableView("No Git Repository", systemImage: "arrow.triangle.branch",
-                                   description: Text("Changes are compared with the last commit."))
+            ContentUnavailableView("No Git Repository", systemImage: "arrow.triangle.branch")
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

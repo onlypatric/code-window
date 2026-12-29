@@ -83,7 +83,7 @@ private struct TabSlot: View {
         switch tab {
         case .file(let document): document.isDirty ? .edited : .normal
         case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
-        case .git, .preview, .running: .normal
+        case .git, .preview, .running, .api: .normal
         }
     }
 
@@ -98,6 +98,7 @@ private struct TabSlot: View {
         case .terminal: "terminal"
         case .git: "arrow.triangle.branch"
         case .preview: "eye"
+        case .api: "network"
         case .running: "gauge.with.dots.needle.33percent"
         }
     }

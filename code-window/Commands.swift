@@ -91,7 +91,7 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(model?.selectedDocument == nil)
 
-            Button("Copy Problems for Claude") { model?.copyAllProblems() }
+            Button("Copy Problems for Agents") { model?.copyAllProblems() }
                 .keyboardShortcut("c", modifiers: [.control, .command])
                 .disabled(model == nil)
 
@@ -380,6 +380,8 @@ struct RunCommands: Commands {
             Button("Preview This") { model?.previewSelection() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(model?.canPreview != true)
+            Button("Open API Schema…") { model?.askForAPI() }
+                .disabled(model?.folder == nil)
             Button("Show What’s Running") { model?.openRunning() }
                 .disabled(model == nil)
             Divider()

@@ -105,6 +105,9 @@ private struct PaneView: View {
         case .preview(let preview):
             PreviewTab(window: model, model: preview)
                 .id(preview.id)
+        case .api(let api):
+            APITab(window: model, model: api)
+                .id(api.id)
         case .running(let running):
             RunningTab(window: model, model: running)
                 .id(running.id)

@@ -14,8 +14,6 @@ struct PreviewTab: View {
             if model.needsBundler {
                 ContentUnavailableView {
                     Label("Previews need esbuild", systemImage: "shippingbox")
-                } description: {
-                    Text("A small bundler, downloaded once into the app’s folder.")
                 } actions: {
                     Button("Install esbuild") { model.installBundler() }
                 }
@@ -270,9 +268,7 @@ private struct PropRow: View {
             }
             .labelsHidden()
             .fixedSize()
-        case .function:
-            Text("Calls are listed below").foregroundStyle(.tertiary)
-        case .json:
+        case .function, .json:
             EmptyView()
         }
     }

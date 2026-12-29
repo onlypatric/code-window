@@ -113,6 +113,8 @@ web.
 - [ ] Several saved sets of props per component, shown side by side
 - [ ] Previews of async server components
 - [x] Live pages beside the code, from a dev server or an HTML file
+- [x] OpenAPI schemas: browse, send requests, copy an endpoint for an agent
+- [ ] Remember requests per endpoint between launches
 - [x] Prettier on save
 - [ ] ESLint fixes on save
 - [ ] Emmet

@@ -119,7 +119,7 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Next / previous problem | F8 / ⇧F8 |
 | Next / previous change | ⌥F8 / ⌥⇧F8 |
 | Copy path with line numbers | ⌥⌘C |
-| Copy problems for Claude | ⌃⌘C |
+| Copy problems for agents | ⌃⌘C |
 | Run all tests / file's tests / test at cursor | ⌘U / ⌥⌘U / ⇧⌘U |
 | Run file / selection / typed command | ⌘R / ⇧⌘R / ⌘K |
 | Run in a terminal / stop | ⌥⌘R / ⌃⌘. |

@@ -246,7 +246,7 @@ private struct WindowDialogs: ViewModifier {
                         if model.save(document) { model.close(tab) }
                     }
                     Button("Don’t Save", role: .destructive) { model.close(tab) }
-                case .terminal, .git, .preview, .running:
+                case .terminal, .git, .preview, .running, .api:
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -333,7 +333,7 @@ private struct MemoryNotice: View {
     var body: some View {
         if let size = model.memoryNotice {
             HStack(spacing: 12) {
-                Text("Code Window is using \(Int64(size).formatted(.byteCount(style: .memory))). You can see what for, and switch parts off.")
+                Text("Using \(Int64(size).formatted(.byteCount(style: .memory)))")
                 Button("Show") { model.openRunning() }
                 Button("Not Now") { model.dismissMemoryNotice(forever: false) }
                 Button("Don’t Tell Me Again") { model.dismissMemoryNotice(forever: true) }

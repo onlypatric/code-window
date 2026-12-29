@@ -26,7 +26,7 @@ final class EditorSettings {
             switch tab {
             case .file(let document): document.editor?.apply(font: font)
             case .terminal(let session): session.view.font = font
-            case .git, .preview, .running: break
+            case .git, .preview, .running, .api: break
             }
         }
     }

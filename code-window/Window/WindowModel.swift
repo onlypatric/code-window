@@ -176,6 +176,7 @@ final class WindowModel {
             imports.filesDidChange()
             checker.filesDidChange(change)
             for model in previews { model.filesDidChange(Array(change.files.keys)) }
+            for case .api(let model) in tabs where change.files[model.source] != nil { Task { await load(model) } }
             if change.files.keys.contains(where: { $0.hasSuffix("/package.json") && !$0.contains("node_modules/") }) { loadPackageScripts() }
             intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
@@ -511,13 +512,56 @@ final class WindowModel {
 
     var canPreview: Bool {
         guard let document = selectedDocument, document.state == .ready else { return false }
-        return document.url.pathExtension.lowercased() == "html" || PreviewModel.canPreview(document.url)
+        return document.url.pathExtension.lowercased() == "html" || PreviewModel.canPreview(document.url) || isSchema(document)
+    }
+
+    func isSchema(_ document: Document) -> Bool {
+        ["json", "yaml", "yml"].contains(document.url.pathExtension.lowercased())
+            && OpenAPI.isSchema(document.editor?.text ?? "")
+    }
+
+    // MARK: APIs
+
+    /// Shows a schema's endpoints, from a file or a server's address.
+    func openAPI(_ source: String) {
+        let existing = tabs.first { if case .api(let model) = $0 { model.source == source } else { false } }
+        if let existing { return show(existing) }
+        openBeside(.api(APIModel(source: source)), source: selectedID)
+    }
+
+    /// Asks for the address a server serves its schema from, as FastAPI does.
+    func askForAPI() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Open API Schema")
+        alert.addButton(withTitle: String(localized: "Open"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = UserDefaults.standard.string(forKey: "apiAddress") ?? "http://localhost:8000/openapi.json"
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn, !field.stringValue.isEmpty else { return }
+        UserDefaults.standard.set(field.stringValue, forKey: "apiAddress")
+        openAPI(field.stringValue.contains("://") ? field.stringValue : "http://" + field.stringValue)
+    }
+
+    func load(_ model: APIModel) async {
+        await model.load(environment: await shellEnvironment?.value ?? [:])
+    }
+
+    /// The schema as an assistant working in the project would name it.
+    func schemaName(of model: APIModel) -> String {
+        model.isRemote ? model.source : relativePath(of: URL(filePath: model.source, directoryHint: .notDirectory))
     }
 
     /// Previews whatever is at the cursor or a clicked place.
     func previewSelection(at location: Int? = nil) {
         guard let document = selectedDocument, canPreview else { return NSSound.beep() }
         let source = selectedID
+        // Reading a schema runs none of the project's code.
+        if isSchema(document) {
+            if document.isDirty { _ = save(document) }
+            return openAPI(document.url.plainPath)
+        }
         // Building runs the project's own code.
         whenTrusted { [self] in
             if document.url.pathExtension.lowercased() == "html" {
@@ -936,7 +980,7 @@ final class WindowModel {
             lastFileID = tab.id
             intelligence?.didShow(document)
         case .terminal: lastTerminalID = tab.id
-        case .git, .preview, .running: break
+        case .git, .preview, .running, .api: break
         }
         let url = tab.document?.url
         if explorerSelection != url { explorerSelection = url }
@@ -969,7 +1013,7 @@ final class WindowModel {
         let needsAnswer = switch tab {
         case .file(let document): document.isDirty
         case .terminal(let session): session.isBusy
-        case .git, .preview, .running: false
+        case .git, .preview, .running, .api: false
         }
         if needsAnswer {
             select(tab)

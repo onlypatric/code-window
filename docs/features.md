@@ -212,7 +212,7 @@ away. Ticks last as long as the window.
 links in the Run panel. ⌘P takes `page.tsx:12` to open a file at a line, so a
 place an assistant names can be pasted in.
 
-## Handing problems to Claude
+## Handing problems to an agent
 
 ⌃⌘C, or the button above the Problems list, copies every error and warning as
 text: path, line, message and the line of code. Right-click one problem, or one
@@ -291,4 +291,21 @@ in a terminal, with npm, pnpm, yarn or bun according to the lock file.
 - Colors have a bar under them. Click it for a picker that writes hex, `rgb`,
   `hsl` or `oklch`, offers the file's other colors and picks from the screen.
 - Run ▸ Format Web Files on Save uses the project's Prettier, or downloads one.
+
+## OpenAPI
+
+Choose Preview This in a schema (`.json` or `.yaml`, OpenAPI 3 or Swagger 2), or
+Run ▸ Open API Schema… for a server's address, such as FastAPI's
+`/openapi.json`. The tab lists the endpoints, fills in parameters and a sample
+body, and sends the request with ⌘Return. A token typed there is kept only while
+the tab is open.
+
+**Copy for Agents** puts this on the clipboard, for you to finish:
+
+```text
+Endpoint `GET /items/{id}` (operationId `getItem`) in the OpenAPI schema `openapi.yaml:11`: 
+```
+
+The button beside a response adds its status and body. Only references within
+the file are followed, and file uploads aren't supported.
 

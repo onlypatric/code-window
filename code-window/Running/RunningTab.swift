@@ -9,7 +9,7 @@ struct RunningTab: View {
     var body: some View {
         List {
             Section {
-                row("Code Window itself", "The window, editors and file tree", size: model.sizes.app) { EmptyView() }
+                row("Code Window", size: model.sizes.app) { EmptyView() }
             } header: {
                 Text("Using \(format(model.sizes.total)) in this window")
             }
@@ -17,7 +17,7 @@ struct RunningTab: View {
                 if let intelligence = window.intelligence, !intelligence.kinds.isEmpty {
                     ForEach(intelligence.kinds, id: \.self) { kind in
                         let isOff = intelligence.disabled.contains(kind)
-                        row(kind.displayName, purpose(of: kind), size: isOff ? nil : model.sizes.servers[kind]) {
+                        row(kind.displayName, size: isOff ? nil : model.sizes.servers[kind]) {
                             Toggle("On", isOn: Binding { !isOff } set: { intelligence.setEnabled($0, for: kind) })
                                 .toggleStyle(.switch)
                                 .labelsHidden()
@@ -28,13 +28,9 @@ struct RunningTab: View {
                 }
             } header: {
                 Text("Language Servers")
-            } footer: {
-                Text("Turning one off stops its completion and live errors until you turn it on or close the window.")
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             Section("Project Check") {
-                row("Check after changes", "Runs the compilers and linters on the whole project", size: nil) {
+                row("Check after changes", size: nil) {
                     Toggle("On", isOn: Binding { !window.checker.isPaused } set: { window.checker.isPaused = !$0 })
                         .toggleStyle(.switch)
                         .labelsHidden()
@@ -44,7 +40,7 @@ struct RunningTab: View {
             tabs("Terminals", window.tabs.filter { $0.terminal != nil })
             Section {
                 let unchanged = window.documents.filter { !$0.isDirty }
-                row(window.documents.count == 1 ? "1 open file" : "\(window.documents.count) open files", "Each takes little. Their language servers stop a few minutes after the last closes.", size: nil) {
+                row(window.documents.count == 1 ? "1 open file" : "\(window.documents.count) open files", size: nil) {
                     Button("Close Unchanged") { window.closeUnchangedFiles() }
                         .disabled(unchanged.isEmpty)
                 }
@@ -80,11 +76,11 @@ struct RunningTab: View {
         return tab.detail
     }
 
-    private func row(_ name: String, _ detail: String, size: UInt64?, @ViewBuilder control: () -> some View) -> some View {
+    private func row(_ name: String, _ detail: String = "", size: UInt64?, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: name)
-                Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
             }
             Spacer()
             Text(verbatim: size.map(format) ?? "")
@@ -96,16 +92,5 @@ struct RunningTab: View {
 
     private func format(_ bytes: UInt64) -> String {
         Int64(bytes).formatted(.byteCount(style: .memory))
-    }
-
-    private func purpose(of kind: ServerKind) -> String {
-        switch kind {
-        case .typescript: "TypeScript and JavaScript"
-        case .ty: "Python types and completion"
-        case .ruff: "Python warnings and formatting"
-        case .html: "HTML"
-        case .css: "CSS"
-        case .json: "JSON"
-        }
     }
 }

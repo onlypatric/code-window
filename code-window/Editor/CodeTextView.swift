@@ -331,7 +331,8 @@ final class CodeTextView: NSTextView {
             let title: String? = switch model.previewTarget(in: document, at: clicked) {
             case .usage(let usage)?: String(localized: "Preview This <\(usage.name)>")
             case .component(let component)?: String(localized: "Preview This: \(component.name ?? document.name)")
-            case .none: document.url.pathExtension.lowercased() == "html" ? String(localized: "Preview This Page") : nil
+            case .none: document.url.pathExtension.lowercased() == "html" ? String(localized: "Preview This Page")
+                : model.isSchema(document) ? String(localized: "Preview This API") : nil
             }
             if let title {
                 menu.addItem(MenuAction.item(title) { model.previewSelection(at: clicked) })
@@ -355,7 +356,7 @@ final class CodeTextView: NSTextView {
                 let line = editor.lines.line(at: selectedRange().location)
                 let here = document.problems.filter { $0.severity != .hint && editor.lines.line(at: $0.range.location) == line }
                 if !here.isEmpty {
-                    menu.addItem(MenuAction.item(String(localized: "Copy Problem for Claude")) {
+                    menu.addItem(MenuAction.item(String(localized: "Copy Problem for Agents")) {
                         model.copyForAssistant(here.map { model.reportItem($0, in: document) })
                     })
                 }

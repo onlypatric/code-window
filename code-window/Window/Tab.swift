@@ -11,6 +11,7 @@ enum Tab: Identifiable {
     case git(GitModel)
     case preview(PreviewModel)
     case running(RunningModel)
+    case api(APIModel)
 
     var id: UUID {
         switch self {
@@ -19,6 +20,7 @@ enum Tab: Identifiable {
         case .git(let model): model.id
         case .preview(let model): model.id
         case .running(let model): model.id
+        case .api(let model): model.id
         }
     }
 
@@ -32,6 +34,7 @@ enum Tab: Identifiable {
         case .git: String(localized: "Git")
         case .preview(let model): model.name
         case .running: String(localized: "What’s Running")
+        case .api(let model): model.name
         }
     }
 
@@ -43,6 +46,7 @@ enum Tab: Identifiable {
         case .git(let model): model.state.branch ?? ""
         case .preview(let model): model.file?.path(percentEncoded: false) ?? model.address
         case .running: ""
+        case .api(let model): model.source
         }
     }
 
@@ -51,7 +55,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.editor?.textView
         case .terminal(let session): session.view
-        case .git, .preview, .running: nil
+        case .git, .preview, .running, .api: nil
         }
     }
 
@@ -69,7 +73,7 @@ enum Tab: Identifiable {
         switch self {
         case .file(let document): document.editor?.textView.performTextFinderAction(sender)
         case .terminal(let session): session.view.performTextFinderAction(sender)
-        case .git, .preview, .running: break
+        case .git, .preview, .running, .api: break
         }
     }
 }
