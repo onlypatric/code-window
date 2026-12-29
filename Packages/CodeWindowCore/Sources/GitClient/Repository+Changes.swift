@@ -273,3 +273,25 @@ extension Repository {
         return (try? FileManager.default.removeItem(at: lock)) != nil
     }
 }
+
+extension Repository {
+    /// Stages a patch and nothing else.
+    public func stage(patch: String) async throws {
+        try await git.run(["apply", "--cached", "--recount", "--whitespace=nowarn", "-"], input: Data(patch.utf8))
+    }
+
+    /// Who last changed a line, counted from 0, of a file as it's being edited.
+    /// Nil for a line that isn't committed.
+    public func blame(path: String, line: Int, contents: String) async throws -> (author: String, date: Date, summary: String)? {
+        let output = try await git.attempt(
+            ["blame", "--porcelain", "-L", "\(line + 1),+1", "--contents", "-", "--", path], input: Data(contents.utf8))
+        guard output.isSuccess, !output.text.hasPrefix("000000000000") else { return nil }
+        var fields: [Substring: String] = [:]
+        for entry in output.text.split(separator: "\n") {
+            let parts = entry.split(separator: " ", maxSplits: 1)
+            if parts.count == 2 { fields[parts[0]] = String(parts[1]) }
+        }
+        guard let author = fields["author"], let time = fields["author-time"].flatMap(Double.init) else { return nil }
+        return (author, Date(timeIntervalSince1970: time), fields["summary"] ?? "")
+    }
+}

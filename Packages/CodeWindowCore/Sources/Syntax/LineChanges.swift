@@ -50,3 +50,65 @@ public struct LineChanges: Equatable, Sendable {
         return parts
     }
 }
+
+/// One run of changed lines, with what was there before.
+public struct ChangeBlock: Equatable, Sendable {
+    /// Lines in the old and new text, counted from 0.
+    public var oldStart, newStart: Int
+    public var old, new: [String]
+
+    public static func between(_ old: String, and new: String) -> [ChangeBlock] {
+        let old = lines(old), new = lines(new)
+        var removed: Set<Int> = [], inserted: Set<Int> = []
+        for change in new.difference(from: old) {
+            switch change {
+            case .remove(let offset, _, _): removed.insert(offset)
+            case .insert(let offset, _, _): inserted.insert(offset)
+            }
+        }
+        var blocks: [ChangeBlock] = []
+        var i = 0, j = 0
+        while i < old.count || j < new.count {
+            var block = ChangeBlock(oldStart: i, newStart: j, old: [], new: [])
+            while i < old.count, removed.contains(i) { block.old.append(old[i]); i += 1 }
+            while j < new.count, inserted.contains(j) { block.new.append(new[j]); j += 1 }
+            if block.old.isEmpty, block.new.isEmpty { i += 1; j += 1 } else { blocks.append(block) }
+        }
+        return blocks
+    }
+
+    /// Whether a line of the new text is in it, or lines went just before it.
+    public func touches(_ line: Int) -> Bool {
+        new.isEmpty ? line == newStart || line == newStart - 1 : (newStart..<newStart + new.count).contains(line)
+    }
+
+    /// Each with its line ending, so a missing last one is a difference too.
+    static func lines(_ text: String) -> [String] {
+        var result: [String] = [], current = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            current.append(scalar)
+            if scalar == "\n" { result.append(String(current)); current = .init() }
+        }
+        if !current.isEmpty { result.append(String(current)) }
+        return result
+    }
+
+    /// A patch that makes just this change to the old text.
+    public func patch(path: String, old text: String) -> String {
+        let all = Self.lines(text)
+        let before = all[max(0, oldStart - 3)..<oldStart]
+        let end = oldStart + old.count
+        let after = all[end..<min(all.count, end + 3)]
+        func written(_ mark: String, _ line: String) -> String {
+            mark + line + (line.hasSuffix("\n") ? "" : "\n\\ No newline at end of file\n")
+        }
+        let oldCount = before.count + old.count + after.count, newCount = before.count + new.count + after.count
+        let first = max(0, oldStart - 3)
+        var patch = "--- a/\(path)\n+++ b/\(path)\n@@ -\(oldCount == 0 ? 0 : first + 1),\(oldCount) +\(newCount == 0 ? 0 : first + 1),\(newCount) @@\n"
+        patch += before.map { written(" ", $0) }.joined()
+        patch += old.map { written("-", $0) }.joined()
+        patch += new.map { written("+", $0) }.joined()
+        patch += after.map { written(" ", $0) }.joined()
+        return patch
+    }
+}

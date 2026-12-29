@@ -358,10 +358,10 @@ extension URL {
 }
 
 /// Code templates, which some servers send even when told not to.
-enum Snippet {
+public enum Snippet {
     /// Turns `for (${1:item} of $2) {$0}` into plain text. The cursor goes to
     /// the first place to fill in.
-    static func plain(_ template: String) -> (text: String, cursor: Int) {
+    public static func plain(_ template: String) -> (text: String, cursor: Int) {
         var output = "", places: [Int: Int] = [:]
         var rest = Substring(template)
 

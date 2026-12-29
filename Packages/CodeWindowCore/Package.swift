@@ -33,7 +33,7 @@ let package = Package(
         .target(name: "GitClient"),
         .target(name: "LanguageClient"),
         .testTarget(name: "LanguageClientTests", dependencies: ["LanguageClient"]),
-        .testTarget(name: "GitClientTests", dependencies: ["GitClient"]),
+        .testTarget(name: "GitClientTests", dependencies: ["GitClient", "Syntax"]),
         .testTarget(name: "WorkspaceTests", dependencies: ["Workspace"]),
         .target(
             name: "Syntax",

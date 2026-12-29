@@ -73,17 +73,22 @@ public struct Git: Sendable {
                     if let input {
                         // Git may stop reading early; that mustn't end the app.
                         _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-                        queue.async {
+                        // Threads of their own: waiting here for more queued
+                        // work could use up every thread the queues have.
+                        Thread.detachNewThread {
                             try? stdin.fileHandleForWriting.write(contentsOf: input)
                             try? stdin.fileHandleForWriting.close()
                         }
                     }
                     // Both at once, so neither can fill up and block Git.
                     let errorData = Box(Data())
-                    let group = DispatchGroup()
-                    queue.async(group: group) { errorData.value = errors.fileHandleForReading.readDataToEndOfFile() }
+                    let done = DispatchSemaphore(value: 0)
+                    Thread.detachNewThread {
+                        errorData.value = errors.fileHandleForReading.readDataToEndOfFile()
+                        done.signal()
+                    }
                     let data = output.fileHandleForReading.readDataToEndOfFile()
-                    group.wait()
+                    done.wait()
                     process.waitUntilExit()
                     continuation.resume(returning: Output(
                         status: process.terminationStatus, data: data,
