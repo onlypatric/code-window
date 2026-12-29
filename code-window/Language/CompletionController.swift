@@ -2,6 +2,7 @@ import AppKit
 import LanguageClient
 import Observation
 import SwiftUI
+import Syntax
 
 /// The list of completions while typing.
 final class CompletionController {
@@ -28,6 +29,7 @@ final class CompletionController {
 
     /// Called after something was typed by hand.
     func didType(_ text: String) {
+        if completeClass() { return }
         guard let document = editor.document, let intelligence = document.intelligence, text.count == 1, let character = text.first else { return hide() }
         if character.isWordCharacter {
             // Digits don't start a name.
@@ -43,7 +45,34 @@ final class CompletionController {
 
     func didDelete() {
         guard isVisible else { return }
+        if completeClass() { return }
         if caret <= start && wordStart(before: caret) == caret { hide() } else if all.isIncomplete { ask(trigger: nil) } else { update() }
+    }
+
+    /// In a list of classes, Tailwind's are offered in place of the server's.
+    private func completeClass() -> Bool {
+        guard let document = editor.document, let classes = document.window?.tailwind(for: document)?.classes, !classes.isEmpty,
+              [.html, .tsx, .javascript, .typescript].contains(document.language) else { return false }
+        let text = textView.string as NSString
+        let line = text.lineRange(for: NSRange(location: caret, length: 0))
+        let before = text.substring(with: NSRange(location: line.location, length: caret - line.location))
+        guard let offset = TailwindClasses.classStart(in: before) else { return false }
+        start = line.location + offset
+        let typed = text.substring(with: NSRange(location: start, length: caret - start))
+        let found = typed.isEmpty ? [] : TailwindClasses.matches(typed, in: classes)
+        task?.cancel()
+        guard !found.isEmpty, found != [typed] else {
+            hide()
+            return true
+        }
+        all = CompletionList()
+        list.items = found.map { CompletionItem(label: $0, kind: 14) }
+        list.selection = 0
+        list.typed = typed
+        list.detail = nil
+        guard let place = textView.rect(of: start) else { hide(); return true }
+        panel.show(CompletionListView(model: list), at: place, in: textView)
+        return true
     }
 
     /// Control-Space.
@@ -105,7 +134,7 @@ final class CompletionController {
     /// The signature and description of the selected one, after a moment.
     private func loadDetail() {
         detailTask?.cancel()
-        guard let document = editor.document, let item = list.selected else { return }
+        guard let document = editor.document, let item = list.selected, item.raw != .null else { return }
         detailTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, let full = await document.intelligence?.resolve(item, in: document),
@@ -154,7 +183,7 @@ final class CompletionController {
         let revision = editor.revision
         Task {
             var edits = item.additionalTextEdits
-            if edits == nil { edits = await document.intelligence?.resolve(item, in: document)?.additionalTextEdits }
+            if edits == nil, item.raw != .null { edits = await document.intelligence?.resolve(item, in: document)?.additionalTextEdits }
             guard let edits, !edits.isEmpty else { return }
             // The import's place refers to the text before the completion, which
             // only changed further down.

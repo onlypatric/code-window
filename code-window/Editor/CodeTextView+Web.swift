@@ -73,9 +73,29 @@ extension CodeTextView {
 
     /// A bar of each color under its text. Clicking it opens the picker.
     func drawColors() {
+        drawClassColors()
         for literal in visibleColors() {
             guard let bar = colorBar(literal.range) else { continue }
             NSColor(literal.color).setFill()
+            NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
+        }
+    }
+
+    /// A bar under each Tailwind class that names a color.
+    private func drawClassColors() {
+        guard let document = editor?.document, let tailwind = document.window?.tailwind(for: document), !tailwind.colors.isEmpty,
+              let layout = textLayoutManager, let content = layout.textContentManager,
+              let viewport = layout.textViewportLayoutController.viewportRange else { return }
+        let start = content.offset(from: content.documentRange.location, to: viewport.location)
+        let end = content.offset(from: content.documentRange.location, to: viewport.endLocation)
+        let lines = contents.lineRange(for: NSRange(location: start, length: max(0, min(end, contents.length) - start)))
+        guard lines.length < 100_000 else { return }
+        let text = contents.substring(with: lines)
+        for word in text.split(whereSeparator: { " \n\t\"'`".contains($0) }) where word.contains("-") {
+            guard let name = TailwindClasses.colorName(of: word, among: tailwind.names), let color = tailwind.colors[name] else { continue }
+            let range = NSRange(word.startIndex..<word.endIndex, in: text)
+            guard let bar = colorBar(NSRange(location: lines.location + range.location, length: range.length)) else { continue }
+            NSColor(color).setFill()
             NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill()
         }
     }

@@ -112,6 +112,14 @@ public struct CompletionItem: Decodable, Equatable, Sendable {
              additionalTextEdits, labelDetails, tags, preselect
     }
 
+    /// A completion that doesn't come from a server.
+    public init(label: String, kind: Int, detail: String? = nil) {
+        self.label = label
+        self.kind = kind
+        self.detail = detail
+        raw = .null
+    }
+
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: Key.self)
         label = try values.decode(String.self, forKey: .label)

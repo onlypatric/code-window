@@ -35,7 +35,30 @@ final class APIModel: Identifiable {
     @ObservationIgnored private var drafts: [OpenAPI.Operation.ID: ([String: String], String)] = [:]
     @ObservationIgnored private var current: OpenAPI.Operation.ID?
 
-    init(source: String) { self.source = source }
+    init(source: String) {
+        self.source = source
+        let saved = UserDefaults.standard.dictionary(forKey: "api:" + source) as? [String: [String: String]] ?? [:]
+        // Each is the parameters, and the body under a name no parameter has.
+        drafts = saved.mapValues { values in (values.filter { $0.key != "" }, values[""] ?? "") }
+    }
+
+    private static let secretWords = ["password", "secret", "token", "authorization", "api_key", "apikey", "api-key", "cookie"]
+
+    private static func isSecret(_ text: String) -> Bool {
+        secretWords.contains { text.localizedCaseInsensitiveContains($0) }
+    }
+
+    /// Keeps what was typed for the next launch, leaving out anything that
+    /// looks like a secret.
+    private func keep() {
+        if let current { drafts[current] = (values, body) }
+        let saved = drafts.mapValues { values, body in
+            var kept = values.filter { !Self.isSecret($0.key) }
+            if !Self.isSecret(body) { kept[""] = body }
+            return kept
+        }
+        UserDefaults.standard.set(saved, forKey: "api:" + source)
+    }
 
     var isRemote: Bool { source.hasPrefix("http://") || source.hasPrefix("https://") }
     var name: String { api.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? (source as NSString).lastPathComponent }
@@ -92,7 +115,7 @@ final class APIModel: Identifiable {
     }
 
     private func choose() {
-        if let current { drafts[current] = (values, body) }
+        keep()
         current = selected
         task?.cancel()
         (response, sendFailure, isSending) = (nil, nil, false)
@@ -110,6 +133,7 @@ final class APIModel: Identifiable {
 
     func send() {
         guard let operation else { return }
+        keep()
         task?.cancel()
         sendFailure = nil
         response = nil
@@ -139,6 +163,11 @@ final class APIModel: Identifiable {
             // A newer request has a say of its own.
             if !Task.isCancelled { isSending = false }
         }
+    }
+
+    func close() {
+        keep()
+        task?.cancel()
     }
 
     func cancel() {

@@ -33,6 +33,9 @@ final class PreviewModel: NSObject, Identifiable {
     private(set) var log: [String] = []
     private(set) var isBuilding = false
     private(set) var needsBundler = false
+    /// Values kept to look at again, or beside each other.
+    private(set) var sets: [[String: String]] = []
+    var comparesSets = false { didSet { render() } }
     /// Nil is as wide as the tab.
     var width: CGFloat?
     /// Nil follows the Mac.
@@ -129,7 +132,8 @@ final class PreviewModel: NSObject, Identifiable {
     /// file while the last build failed.
     func filesDidChange(_ paths: [String]) {
         guard file != nil else {
-            if webView.url?.scheme == "file" { webView.reload() }
+            if Self.isMarkdown(address) { load(address) }
+            else if webView.url?.scheme == "file" { webView.reload() }
             return
         }
         guard !errors.isEmpty || paths.contains(where: { inputs.contains($0) }) else { return }
@@ -172,6 +176,7 @@ final class PreviewModel: NSObject, Identifiable {
                 let found = try await ComponentPreview.props(request, environment: environment)
                 guard generation == self.generation else { return }
                 props = found.components[exportName] ?? []
+                sets = UserDefaults.standard.array(forKey: setsKey) as? [[String: String]] ?? []
                 note = found.note
                 hasProps = true
                 render()
@@ -235,14 +240,59 @@ final class PreviewModel: NSObject, Identifiable {
     private func render() {
         guard isReady, hasProps else { return }
         runtimeError = nil
-        var set = current
+        let functions = "[" + props.filter { $0.kind == .function }.map { ComponentPreview.json($0.name) }.joined(separator: ",") + "]"
+        let name = ComponentPreview.json(exportName)
+        if comparesSets, !sets.isEmpty {
+            let all = sets.indices.map { "[\(ComponentPreview.json(label(of: $0))),\(object(sets[$0]))]" }.joined(separator: ",")
+            webView.evaluateJavaScript("void window.__preview.compare(\(name), [\(all)], \(functions))")
+        } else {
+            webView.evaluateJavaScript("void window.__preview.render(\(name), \(object(current)), \(functions))")
+        }
+        if isDark != nil { applyAppearance() }
+    }
+
+    private func object(_ values: [String: String]) -> String {
+        var set = values
         // Children and other contents are typed as plain text.
         for prop in props where prop.kind == .node {
             if let value = set[prop.name], !ComponentPreview.isValid(value) { set[prop.name] = ComponentPreview.json(value) }
         }
-        let functions = props.filter { $0.kind == .function }.map { ComponentPreview.json($0.name) }
-        webView.evaluateJavaScript("void window.__preview.render(\(ComponentPreview.json(exportName)), \(ComponentPreview.object(set)), [\(functions.joined(separator: ","))])")
-        if isDark != nil { applyAppearance() }
+        return ComponentPreview.object(set)
+    }
+
+    // MARK: Saved sets
+
+    private var setsKey: String { "previewSets:\(file?.plainPath ?? ""):\(exportName)" }
+
+    /// What makes a set differ from the others.
+    func label(of index: Int) -> String {
+        let set = sets[index]
+        let differing = props.map(\.name).filter { name in sets.contains { $0[name] != set[name] } }
+        let parts = differing.compactMap { name in set[name].map { "\(name): \($0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")))" } }
+        return parts.isEmpty ? String(localized: "Set \(index + 1)") : String(parts.joined(separator: ", ").prefix(60))
+    }
+
+    func saveSet() {
+        guard !sets.contains(current) else { return }
+        sets.append(current)
+        keepSets()
+    }
+
+    func useSet(_ index: Int) {
+        let set = sets[index]
+        changes = Dictionary(uniqueKeysWithValues: props.map { ($0.name, set[$0.name]) })
+        UserDefaults.standard.set(current, forKey: key)
+        comparesSets = false
+    }
+
+    func removeSet(_ index: Int) {
+        sets.remove(at: index)
+        keepSets()
+    }
+
+    private func keepSets() {
+        UserDefaults.standard.set(sets, forKey: setsKey)
+        if sets.isEmpty { comparesSets = false } else { render() }
     }
 
     fileprivate func receive(_ message: [String: Any]) {
@@ -267,12 +317,27 @@ final class PreviewModel: NSObject, Identifiable {
         guard !text.isEmpty else { return }
         address = text
         target.kind = .page(text)
-        if text.hasPrefix("/") {
+        if text.hasPrefix("/"), Self.isMarkdown(text) {
+            showMarkdown(URL(filePath: text, directoryHint: .notDirectory))
+        } else if text.hasPrefix("/") {
             let url = URL(filePath: text)
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else if let url = URL(string: text.contains("://") ? text : "http://" + text) {
             webView.load(URLRequest(url: url))
         }
+    }
+
+    static func isMarkdown(_ path: String) -> Bool {
+        ["md", "markdown"].contains((path as NSString).pathExtension.lowercased())
+    }
+
+    private func showMarkdown(_ file: URL) {
+        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        try? Data(Markdown.page(text).utf8).write(to: out.appending(path: "index.html", directoryHint: .notDirectory))
+        // Pictures beside the file are found by their relative paths.
+        files.folders = [out, file.deletingLastPathComponent()]
+        webView.load(URLRequest(url: URL(string: "\(PreviewFiles.scheme)://app/index.html")!))
     }
 
     func close() {
@@ -306,7 +371,7 @@ private final class PreviewFiles: NSObject, WKURLSchemeHandler {
         for folder in folders {
             let file = folder.appending(path: path, directoryHint: .notDirectory).standardizedFileURL
             // Nothing outside these folders.
-            guard file.isInside(folder), let data = try? Data(contentsOf: file) else { continue }
+            guard file.isInside(folder.standardizedFileURL), let data = try? Data(contentsOf: file) else { continue }
             let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             // Every build has the same addresses, so nothing may be kept.
             let headers = ["Content-Type": type + "; charset=utf-8", "Content-Length": String(data.count), "Cache-Control": "no-store"]

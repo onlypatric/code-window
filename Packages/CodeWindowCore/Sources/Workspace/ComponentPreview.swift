@@ -115,6 +115,16 @@ public enum ComponentPreview {
         try await run("props", request, environment)
     }
 
+    /// What the project's Tailwind offers. Both are empty without it.
+    public struct Tailwind: Decodable, Sendable {
+        public var classes: [String]
+        public var colors: [String: String]
+    }
+
+    public static func tailwind(project: String, file: String, environment: [String: String]) async throws -> Tailwind {
+        try await run("classes", Request(project: project, file: file, out: "", esbuild: ""), environment)
+    }
+
     @concurrent
     private static func run<Result: Decodable & Sendable>(
         _ command: String, _ request: Request, _ environment: [String: String]

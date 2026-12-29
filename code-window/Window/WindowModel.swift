@@ -562,7 +562,7 @@ final class WindowModel {
 
     var canPreview: Bool {
         guard let document = selectedDocument, document.state == .ready else { return false }
-        return document.url.pathExtension.lowercased() == "html" || PreviewModel.canPreview(document.url) || isSchema(document)
+        return document.url.pathExtension.lowercased() == "html" || PreviewModel.isMarkdown(document.url.path) || PreviewModel.canPreview(document.url) || isSchema(document)
     }
 
     func isSchema(_ document: Document) -> Bool {
@@ -611,6 +611,11 @@ final class WindowModel {
         if isSchema(document) {
             if document.isDirty { _ = save(document) }
             return openAPI(document.url.plainPath)
+        }
+        // So does Markdown, whose own HTML is shown as text.
+        if PreviewModel.isMarkdown(document.url.path) {
+            if document.isDirty { _ = save(document) }
+            return preview(PreviewTarget(kind: .page(document.url.plainPath)), beside: source)
         }
         // Building runs the project's own code.
         whenTrusted { [self] in
@@ -1121,6 +1126,7 @@ final class WindowModel {
         guard let pane = pane(containing: tab.id), let index = pane.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.terminal?.terminate()
         if case .preview(let model) = tab { model.close() }
+        if case .api(let model) = tab { model.close() }
         if case .mirror(let mirror) = tab {
             mirror.document.removeMirror(mirror.editor)
         } else if case .file(let document) = tab {
@@ -1532,6 +1538,47 @@ final class WindowModel {
         apply(safe, of: revision, in: document)
     }
 
+    // MARK: Tailwind
+
+    struct Tailwind {
+        var classes: [String]
+        var colors: [String: ColorLiteral.RGBA]
+        var names: Set<String>
+    }
+
+    /// Each package's classes, by its folder.
+    @ObservationIgnored private var tailwinds: [String: Tailwind] = [:]
+
+    private func packageFolder(of file: URL) -> String? {
+        guard let folder else { return nil }
+        var directory = file.deletingLastPathComponent()
+        while directory.plainPath == folder.plainPath || directory.isInside(folder) {
+            if FileManager.default.fileExists(atPath: directory.appending(path: "package.json").plainPath) { return directory.plainPath }
+            directory = directory.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    func tailwind(for document: Document) -> Tailwind? {
+        tailwinds.isEmpty ? nil : packageFolder(of: document.url).flatMap { tailwinds[$0] }
+    }
+
+    /// Asks the project's Tailwind what it has, once for each package.
+    func loadTailwind(for document: Document) async {
+        guard isTrusted, let folder, let shellEnvironment, [.html, .tsx, .javascript, .typescript].contains(document.language),
+              let package = packageFolder(of: document.url), tailwinds[package] == nil,
+              (try? String(contentsOfFile: package + "/package.json", encoding: .utf8))?.contains("tailwindcss") == true else { return }
+        tailwinds[package] = Tailwind(classes: [], colors: [:], names: [])
+        guard let found = try? await ComponentPreview.tailwind(
+            project: folder.plainPath, file: document.url.plainPath, environment: await shellEnvironment.value) else { return }
+        let colors = found.colors.compactMapValues { ColorLiteral.find(in: $0).first?.color }
+        tailwinds[package] = Tailwind(classes: found.classes, colors: colors, names: Set(colors.keys))
+        for editor in documents.flatMap(\.editors) { editor.textView.needsDisplay = true }
+    }
+
+    /// A change to a stylesheet may add colors and classes.
+    func forgetTailwind() { tailwinds = [:] }
+
     // MARK: Linting
 
     /// Has ESLint look at a file as it is now, if the project set it up.
@@ -1720,6 +1767,7 @@ final class WindowModel {
     @discardableResult
     func save(_ document: Document, overwriting: Bool = false) -> Bool {
         trim(document)
+        if document.language == .css { forgetTailwind() }
         do {
             let isSaved = try document.save(overwriting: overwriting)
             if !isSaved { select(.file(document)) }

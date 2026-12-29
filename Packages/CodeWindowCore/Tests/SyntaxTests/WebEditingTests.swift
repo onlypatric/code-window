@@ -46,3 +46,16 @@ struct EmmetTests {
         #expect(Emmet.abbreviation(endingLine: "  return a > b") == nil)
     }
 }
+
+struct TailwindClassTests {
+    @Test func findsClassesAndColors() {
+        #expect(TailwindClasses.classStart(in: #"<div className="p-4 md:bg-re"#) == 23)
+        #expect(TailwindClasses.classStart(in: #"cn("a", "tex"#) == 9)
+        #expect(TailwindClasses.classStart(in: #"const a = "bg-"#) == nil)
+        #expect(TailwindClasses.classStart(in: #"<div className="a">bg"#) == nil)
+        #expect(TailwindClasses.colorName(of: "md:hover:bg-red-500/50", among: ["red-500"]) == "red-500")
+        #expect(TailwindClasses.colorName(of: "border-t-black", among: ["black"]) == "black")
+        #expect(TailwindClasses.colorName(of: "p-red-500", among: ["red-500"]) == nil)
+        #expect(TailwindClasses.matches("flex", in: ["inline-flex", "flex-col", "flex"]) == ["flex", "flex-col", "inline-flex"])
+    }
+}

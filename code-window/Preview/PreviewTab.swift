@@ -46,6 +46,12 @@ struct PreviewTab: View {
             }
             Spacer(minLength: 0)
             if model.isBuilding { ProgressView().controlSize(.small) }
+            if !model.sets.isEmpty {
+                Toggle(isOn: $model.comparesSets) { Label("Compare Sets", systemImage: "square.grid.2x2") }
+                    .toggleStyle(.button)
+                    .labelStyle(.iconOnly)
+                    .help("Show the saved sets side by side")
+            }
             Menu {
                 Picker("Width", selection: $model.width) {
                     Text("Fit").tag(CGFloat?.none)
@@ -133,6 +139,23 @@ struct PreviewTab: View {
                 HStack {
                     Text("Props")
                     Spacer()
+                    if !model.sets.isEmpty {
+                        Menu("Sets") {
+                            ForEach(model.sets.indices, id: \.self) { index in
+                                Button(model.label(of: index)) { model.useSet(index) }
+                            }
+                            Menu("Remove") {
+                                ForEach(model.sets.indices, id: \.self) { index in
+                                    Button(model.label(of: index)) { model.removeSet(index) }
+                                }
+                            }
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                    }
+                    Button("Save Set") { model.saveSet() }
+                        .buttonStyle(.borderless)
+                        .disabled(model.props.isEmpty)
                     Button("Reset") { model.resetProps() }
                         .buttonStyle(.borderless)
                         .disabled(model.props.isEmpty)

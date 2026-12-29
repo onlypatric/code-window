@@ -24,7 +24,8 @@ const root = packageRoot(file);
 const hidden = !options.export && options.local ? "__preview_" + options.local : null;
 const own = createRequire(path.join(root, "package.json"));
 const tryResolve = (name) => { try { return own.resolve(name); } catch { return null; } };
-const print = (value) => process.stdout.write(JSON.stringify(value) + "\n");
+// A pipe takes a long answer in pieces, so leaving has to wait for the last.
+const print = (value) => new Promise((done) => process.stdout.write(JSON.stringify(value) + "\n", done));
 
 // ---------------------------------------------------------------- Props
 
@@ -146,6 +147,11 @@ const next = {
   "next/font": `const font = () => ({ className: "", variable: "", style: {} });
     module.exports = new Proxy({}, { get: (_, key) => key === "__esModule" ? true : font });`,
   "server-only": ``,
+  "next/headers": `const none = { get: () => undefined, getAll: () => [], has: () => false, set() {}, delete() {} };
+    module.exports = { cookies: async () => none, headers: async () => new Headers(), draftMode: async () => ({ isEnabled: false }) };`,
+  "next/cache": `const nothing = () => {};
+    module.exports = { revalidatePath: nothing, revalidateTag: nothing, unstable_noStore: nothing, unstable_cacheTag: nothing,
+      unstable_cacheLife: nothing, cacheTag: nothing, cacheLife: nothing, unstable_cache: (f) => f };`,
 };
 
 const runtime = `
@@ -199,31 +205,52 @@ export function start(module, { page, layouts, params }) {
   const root = createRoot(document.getElementById("root"));
   let version = 0;
   // Functions are replaced by ones that say they were called.
-  window.__preview.render = async (name, props, functions) => {
-    const turn = ++version;
+  // A server component is a function to wait for. It works as long as it
+  // needs nothing that only the server has. The ones it renders are too.
+  const isAsync = (f) => f?.constructor?.name === "AsyncFunction";
+  const settle = async (node) => {
+    if (Array.isArray(node)) return Promise.all(node.map(settle));
+    if (!React.isValidElement(node)) return node;
+    if (isAsync(node.type)) return React.createElement(React.Fragment, { key: node.key }, await settle(await node.type(node.props)));
+    const children = node.props.children;
+    if (children === undefined || typeof children === "function") return node;
+    const settled = await settle(children);
+    return Array.isArray(children) ? React.cloneElement(node, undefined, ...settled) : React.cloneElement(node, undefined, settled);
+  };
+  const element = async (name, props, functions) => {
     const Component = module[name] ?? module[names[0]];
-    if (!Component) return root.render(null);
+    if (!Component) return null;
     const all = { ...props };
     for (const f of functions ?? []) all[f] = (...args) => window.__preview.log(f + "(" + args.map((a) => a?.nativeEvent ? "event" : JSON.stringify(a)).join(", ") + ")");
     if (page) { all.params ??= Promise.resolve(params); all.searchParams ??= Promise.resolve({}); }
-    try {
-      // A server component is a function to wait for. It works as long as
-      // it needs nothing that only the server has.
-      let node = Component.constructor?.name === "AsyncFunction" ? await Component(all) : React.createElement(Component, all);
+      let node = isAsync(Component) ? await settle(await Component(all)) : React.createElement(Component, all);
       for (const layout of [...layouts].reverse()) {
         try {
           const wrapped = await layout({ children: node, params: Promise.resolve(params) });
-          node = unwrap(wrapped);
+          node = unwrap(await settle(wrapped));
         } catch (error) {
           window.__preview.log("A layout was left out: " + (error?.message ?? error));
         }
       }
-      if (turn !== version) return;
-      root.render(React.createElement(Boundary, { key: turn }, React.createElement(React.Suspense, { fallback: null }, node)));
+    return React.createElement(Boundary, null, React.createElement(React.Suspense, { fallback: null }, node));
+  };
+  const show = async (make) => {
+    const turn = ++version;
+    try {
+      const node = await make();
+      if (turn === version) root.render(React.createElement(React.Fragment, { key: turn }, node));
     } catch (error) {
       window.__preview.fail(error?.message ?? error);
     }
   };
+  window.__preview.render = (name, props, functions) => show(() => element(name, props, functions));
+  // Several sets of values beside each other.
+  window.__preview.compare = (name, sets, functions) => show(async () => React.createElement("div",
+    { style: { display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start", justifyContent: "center" } },
+    ...await Promise.all(sets.map(async ([label, props], i) => React.createElement("figure",
+      { key: i, style: { margin: 0, padding: 12, border: "1px dashed rgb(128 128 128 / .4)", borderRadius: 8, position: "relative" } },
+      React.createElement("figcaption", { style: { font: "11px -apple-system", opacity: .6, marginBottom: 8 } }, label),
+      await element(name, props, functions))))));
   send({ components: names });
 }
 `;
@@ -291,9 +318,12 @@ async function build() {
   const plugin = {
     name: "preview",
     setup(build) {
-      build.onResolve({ filter: /^(next\/(link|image|navigation|router|head|script|dynamic|font\/\w+)|server-only|client-only)$/ }, (a) =>
+      build.onResolve({ filter: /^(next\/(link|image|navigation|router|head|headers|cache|script|dynamic|font\/\w+)|server-only|client-only)$/ }, (a) =>
         ({ path: a.path.startsWith("next/font/") ? "next/font" : a.path, namespace: "stub" }));
       build.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: next[a.path] ?? "", loader: "js", resolveDir: root }));
+      build.onResolve({ filter: /^(node:.+|(fs|path|crypto|os|child_process|net|tls|zlib|http|https|stream)(\/.*)?)$/ }, (a) =>
+        a.path.startsWith("node:") || !tryResolve(a.path + "/package.json") ? { path: a.path, namespace: "empty" } : null);
+      build.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "module.exports = {};", loader: "js" }));
       build.onResolve({ filter: /^preview:runtime$/ }, () => ({ path: "runtime", namespace: "runtime" }));
       build.onLoad({ filter: /.*/, namespace: "runtime" }, () => ({ contents: runtime, loader: "js", resolveDir: root }));
       // Files in `public` are asked for by path when the page runs.
@@ -325,7 +355,7 @@ async function build() {
     const result = await esbuild.build({
       stdin: { contents: entry, resolveDir: root, loader: "js", sourcefile: "preview-entry.js" },
       outfile: path.join(options.out, "bundle.js"),
-      bundle: true, format: "iife", jsx: "automatic", sourcemap: "inline", logLevel: "silent", metafile: true,
+      bundle: true, format: "iife", jsx: "automatic", banner: { js: "window.process ??= { env: {}, cwd: () => '/' };" }, sourcemap: "inline", logLevel: "silent", metafile: true,
       plugins: [plugin],
       absWorkingDir: root,
       loader: { ".js": "jsx", ".module.css": "local-css", ...Object.fromEntries(asset.map((e) => [e, "dataurl"])) },
@@ -349,10 +379,31 @@ ${fs.existsSync(path.join(options.out, "bundle.css")) ? '<link rel="stylesheet" 
   }
 }
 
+/** The class names the project's Tailwind knows, and its colors. */
+async function tailwind() {
+  let resolved = tryResolve("@tailwindcss/node");
+  if (!resolved) {
+    for (const through of ["@tailwindcss/postcss", "@tailwindcss/vite", "@tailwindcss/cli"]) {
+      const from = tryResolve(through);
+      try { if (from) { resolved = createRequire(from).resolve("@tailwindcss/node"); break; } } catch {}
+    }
+  }
+  if (!resolved) return { classes: [], colors: {} };
+  const { __unstable__loadDesignSystem } = createRequire(import.meta.url)(resolved);
+  const sheet = globalStyles()[0];
+  const css = sheet ? fs.readFileSync(sheet, "utf8") : '@import "tailwindcss";';
+  const system = await __unstable__loadDesignSystem(css, { base: sheet ? path.dirname(sheet) : root });
+  const colors = {};
+  for (const [name, entry] of system.theme.entries())
+    if (name.startsWith("--color-")) colors[name.slice(8)] = entry.value;
+  return { classes: system.getClassList().map(([name]) => name), colors };
+}
+
 try {
-  print(command === "props" ? readProps() : await build());
+  await print(command === "classes" ? await tailwind() : command === "props" ? readProps() : await build());
 } catch (error) {
-  print(command === "props" ? { components: {}, note: error.message } : { errors: [{ text: error.message }] });
+  await print(command === "classes" ? { classes: [], colors: {} }
+    : command === "props" ? { components: {}, note: error.message } : { errors: [{ text: error.message }] });
 }
 // esbuild and Tailwind can keep the process alive.
 process.exit(0);

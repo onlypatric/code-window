@@ -192,9 +192,12 @@ private struct DocumentView: View {
                 VStack(spacing: 0) {
                     Breadcrumb(window: model, document: document)
                         .task(id: document.changeCount) { await model.lint(document) }
+                        .task { await model.loadTailwind(for: document) }
                     TabContent(view: (document.source ?? editor).view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
                 }
             }
+        case .unsupported where UTType(filenameExtension: document.url.pathExtension)?.conforms(to: .image) == true:
+            ImageFile(url: document.url)
         case .unsupported(let reason):
             ContentUnavailableView {
                 Label("Can’t Open File", systemImage: "doc.questionmark")
@@ -203,6 +206,31 @@ private struct DocumentView: View {
             } actions: {
                 Button("Open in Default App") { NSWorkspace.shared.open(document.url) }
             }
+        }
+    }
+}
+
+/// A picture, shrunk to fit.
+private struct ImageFile: View {
+    let url: URL
+
+    var body: some View {
+        if let image = NSImage(contentsOf: url) {
+            let pixels = image.representations.first.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) } ?? image.size
+            VStack(spacing: 8) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: image.size.width, maxHeight: image.size.height)
+                    .border(.separator)
+                Text(verbatim: "\(Int(pixels.width)) × \(Int(pixels.height))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("Can’t Open File", systemImage: "photo")
         }
     }
 }
