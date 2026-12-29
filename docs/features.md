@@ -243,11 +243,19 @@ line after `(` or a comma.
 
 ⌘-click something like `src/a.ts:12` to open it there.
 
-## Component previews
+## Preview This
 
-⌥⌘P opens a panel beside the code. With a `.tsx` or `.jsx` file open it builds
-that file's components and draws one, following the file you're editing unless
-you pin it. It builds again when a file it uses changes.
+Right-click in a `.tsx` or `.jsx` file and choose Preview This, or press ⌥⌘P.
+The preview opens as a tab beside the code: with the other previews, else in the
+neighboring pane, else in a new split.
+
+| Clicked on | What you get |
+| --- | --- |
+| A route file's default export, or one outside `components/` | A page: full width, inside the app's layouts, with made-up route parameters |
+| Another component, exported or not | The component alone, centered |
+| An element such as `<Button tone="danger">` | That component with the values written there |
+
+The Component and Page switch overrides the guess.
 
 - **Props** come from the component's TypeScript types: fields, switches and
   menus, and JSON for objects. Callbacks are listed when they're called. The
@@ -259,15 +267,22 @@ you pin it. It builds again when a file it uses changes.
   what they were asked to do.
 - **Size and appearance:** phone, tablet or desktop width, light or dark.
 
-It needs React in the project, and esbuild, which the panel offers to download.
-It isn't the app's real server: async server components, API routes and server
-actions don't run. Building runs the project's own code, so the folder has to be
-trusted.
+It needs React in the project, and esbuild, which the tab offers to download.
+It isn't the app's real server: API routes and server actions don't run, and an
+async server component works only if it needs nothing from the server. Building
+runs the project's own code, so the folder has to be trusted.
+
+## What's Running
+
+The gauge in the toolbar opens a tab with the memory used by the app, each
+language server, preview and terminal. Servers and the project check can be
+switched off until the window closes, and tabs closed. Above 1.2 GB the window
+points it out once.
 
 ## Pages and scripts
 
-The panel's Page side shows a dev server, such as `localhost:3000`, or an HTML
-file that reloads as you save. The toolbar's box menu runs `package.json` scripts
+Right-click an HTML file and choose Preview This Page. It reloads as you save,
+and the address field also takes a dev server, such as `localhost:3000`. The toolbar's box menu runs `package.json` scripts
 in a terminal, with npm, pnpm, yarn or bun according to the lock file.
 
 ## Editing for the web

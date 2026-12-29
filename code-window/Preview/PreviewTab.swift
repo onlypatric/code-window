@@ -2,39 +2,15 @@ import SwiftUI
 import WebKit
 import Workspace
 
-/// A component or a page beside the code.
-struct PreviewPanel: View {
+/// A preview tab: a component with its props below it, or a page.
+struct PreviewTab: View {
     let window: WindowModel
     @Bindable var model: PreviewModel
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: $model.mode) {
-                Text("Component").tag(PreviewModel.Mode.component)
-                Text("Page").tag(PreviewModel.Mode.page)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(8)
-            switch model.mode {
-            case .component: component
-            case .page: page
-            }
-        }
-        .onChange(of: window.selectedDocument?.url) { _, url in model.follow(url) }
-        .onChange(of: model.mode) { _, _ in model.follow(window.selectedDocument?.url) }
-        .onAppear { model.follow(window.selectedDocument?.url) }
-    }
-
-    // MARK: Component
-
-    @ViewBuilder private var component: some View {
-        if model.file == nil {
-            ContentUnavailableView("No Component", systemImage: "square.on.square.dashed",
-                                   description: Text("Open a .tsx or .jsx file to see it here."))
-                .frame(maxHeight: .infinity)
-        } else {
-            header
+            if model.file == nil { pageBar } else { componentBar }
+            Divider()
             if model.needsBundler {
                 ContentUnavailableView {
                     Label("Previews need esbuild", systemImage: "shippingbox")
@@ -43,27 +19,33 @@ struct PreviewPanel: View {
                 } actions: {
                     Button("Install esbuild") { model.installBundler() }
                 }
-                .frame(maxHeight: .infinity)
-            } else {
+            } else if model.file != nil, model.showsProps {
                 VSplitView {
-                    canvas
-                        .frame(minHeight: 120, maxHeight: .infinity)
-                    controls
-                        .frame(minHeight: 80, idealHeight: 220)
+                    canvas.frame(minHeight: 120, maxHeight: .infinity)
+                    controls.frame(minHeight: 80, idealHeight: 200)
                 }
+            } else {
+                canvas
             }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 6) {
-            Picker("Component", selection: $model.selected) {
-                ForEach(model.names, id: \.self) { name in
-                    Text(verbatim: name == "default" ? (model.file?.deletingPathExtension().lastPathComponent ?? name) : name).tag(name)
-                }
+    // MARK: Component
+
+    private var componentBar: some View {
+        HStack(spacing: 8) {
+            Picker("Shown As", selection: Binding { model.target.isPage } set: { model.setIsPage($0) }) {
+                Text("Component").tag(false)
+                Text("Page").tag(true)
             }
+            .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            if let file = model.file {
+                Button(file.lastPathComponent) { window.open(file) }
+                    .buttonStyle(.link)
+                    .lineLimit(1)
+            }
             Spacer(minLength: 0)
             if model.isBuilding { ProgressView().controlSize(.small) }
             Menu {
@@ -83,17 +65,17 @@ struct PreviewPanel: View {
             }
             .labelStyle(.iconOnly)
             .fixedSize()
-            Toggle(isOn: $model.isPinned) { Label("Pin", systemImage: model.isPinned ? "pin.fill" : "pin") }
+            Toggle(isOn: $model.showsProps) { Label("Props", systemImage: "slider.horizontal.3") }
                 .toggleStyle(.button)
                 .labelStyle(.iconOnly)
-                .help("Keep showing this component while you open other files")
+                .help("Show or hide the props")
             Button("Build Again", systemImage: "arrow.clockwise") { model.rebuild() }
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(.borderless)
         .controlSize(.small)
-        .padding(.horizontal, 8)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
     }
 
     private var canvas: some View {
@@ -115,6 +97,7 @@ struct PreviewPanel: View {
                     .foregroundStyle(.red)
                     .padding(10)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { space in
                     if let width = model.width {
@@ -143,18 +126,18 @@ struct PreviewPanel: View {
     private var controls: some View {
         List {
             Section {
-                if model.selectedProps.isEmpty {
+                if model.props.isEmpty {
                     Text(model.note ?? String(localized: "No props"))
                         .foregroundStyle(.secondary)
                 }
-                ForEach(model.selectedProps) { PropRow(model: model, prop: $0).id("\(model.selected).\($0.name)") }
+                ForEach(model.props) { PropRow(model: model, prop: $0) }
             } header: {
                 HStack {
                     Text("Props")
                     Spacer()
                     Button("Reset") { model.resetProps() }
                         .buttonStyle(.borderless)
-                        .disabled(model.selectedProps.isEmpty)
+                        .disabled(model.props.isEmpty)
                 }
             }
             if !model.log.isEmpty {
@@ -171,41 +154,27 @@ struct PreviewPanel: View {
                 }
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.inset)
         .controlSize(.small)
     }
 
     // MARK: Page
 
-    private var page: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                TextField("localhost:3000", text: $model.address)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { model.load(model.address) }
-                Button("Reload", systemImage: "arrow.clockwise") { model.webView.reload() }
-                Button("Open in Browser", systemImage: "safari") {
-                    if let url = model.webView.url { NSWorkspace.shared.open(url) }
-                }
+    private var pageBar: some View {
+        HStack(spacing: 8) {
+            TextField("localhost:3000", text: $model.address)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { model.load(model.address) }
+            Button("Reload", systemImage: "arrow.clockwise") { model.webView.reload() }
+            Button("Open in Browser", systemImage: "safari") {
+                if let url = model.webView.url { NSWorkspace.shared.open(url) }
             }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 6)
-            HStack(spacing: 6) {
-                ForEach(["localhost:3000", "localhost:5173"], id: \.self) { address in
-                    Button(address) { model.load(address) }
-                }
-                if let url = window.selectedDocument?.url, url.pathExtension.lowercased() == "html" {
-                    Button(url.lastPathComponent) { model.load(url.plainPath) }
-                }
-            }
-            .buttonStyle(.link)
-            .font(.caption)
-            .padding(.bottom, 6)
-            WebContent(view: model.webView)
         }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
     }
 }
 

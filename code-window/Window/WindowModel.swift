@@ -106,7 +106,6 @@ final class WindowModel {
     let run = RunModel()
     let imports = ImportsModel()
     let checker = ProjectChecker()
-    var preview = PreviewModel()
     /// The login shell's variables, read once when first needed.
     @ObservationIgnored private var shellEnvironment: Task<[String: String], Never>?
 
@@ -176,7 +175,7 @@ final class WindowModel {
             search.filesDidChange()
             imports.filesDidChange()
             checker.filesDidChange(change)
-            preview.filesDidChange(Array(change.files.keys))
+            for model in previews { model.filesDidChange(Array(change.files.keys)) }
             if change.files.keys.contains(where: { $0.hasSuffix("/package.json") && !$0.contains("node_modules/") }) { loadPackageScripts() }
             intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
@@ -192,7 +191,7 @@ final class WindowModel {
         for session in tabs.compactMap(\.terminal) { session.terminate() }
         run.stop()
         checker.stop()
-        preview.close()
+        for model in previews { model.close() }
         git?.stop()
         git = nil
         intelligence?.stop()
@@ -499,24 +498,140 @@ final class WindowModel {
         newTerminal(in: package.folder, running: package.command(for: script))
     }
 
-    var canPreviewComponent: Bool { selectedDocument.map { PreviewModel.canPreview($0.url) } == true }
+    // MARK: Previews
 
-    func togglePreview() {
-        if preview.isVisible { return preview.isVisible = false }
+    private var previews: [PreviewModel] { tabs.compactMap { if case .preview(let model) = $0 { model } else { nil } } }
+
+    /// What "Preview This" would show at a place in a file, the cursor if none
+    /// is given.
+    func previewTarget(in document: Document, at location: Int? = nil) -> ReactSource.Target? {
+        guard let editor = document.editor, PreviewModel.canPreview(document.url) else { return nil }
+        return ReactSource.target(at: location ?? editor.textView.selectedRange().location, in: editor.text)
+    }
+
+    var canPreview: Bool {
+        guard let document = selectedDocument, document.state == .ready else { return false }
+        return document.url.pathExtension.lowercased() == "html" || PreviewModel.canPreview(document.url)
+    }
+
+    /// Previews whatever is at the cursor or a clicked place.
+    func previewSelection(at location: Int? = nil) {
+        guard let document = selectedDocument, canPreview else { return NSSound.beep() }
+        let source = selectedID
         // Building runs the project's own code.
         whenTrusted { [self] in
-            preview.isVisible = true
-            if let url = selectedDocument?.url, url.pathExtension.lowercased() == "html" { preview.load(url.plainPath) }
-            else if let url = selectedDocument?.url, PreviewModel.canPreview(url) { preview.show(url) }
+            if document.url.pathExtension.lowercased() == "html" {
+                return preview(PreviewTarget(kind: .page(document.url.plainPath)), beside: source)
+            }
+            switch previewTarget(in: document, at: location) {
+            case .component(let component)?:
+                preview(target(for: component, in: document.url), beside: source)
+            case .usage(let usage)?:
+                previewUsage(usage, in: document, beside: source)
+            case .none:
+                errorMessage = String(localized: "There’s no component here to preview.")
+            }
         }
     }
 
-    private func connectPreview() {
-        preview.project = { [weak self] in
+    private func target(for component: ReactSource.Component, in file: URL, props: [String: String] = [:]) -> PreviewTarget {
+        PreviewTarget(kind: .component(file: file, component),
+                      isPage: props.isEmpty && ReactSource.isPage(component, at: relativePath(of: file)), props: props)
+    }
+
+    /// Shows an element the way it's written here: finds where its component
+    /// is declared and gives it the same values.
+    private func previewUsage(_ usage: ReactSource.Usage, in document: Document, beside source: Tab.ID?) {
+        guard let editor = document.editor else { return }
+        Task {
+            let found = await intelligence?.definition(document, at: editor.position(usage.location)) ?? []
+            var file = document.url, line: Int?
+            if let place = found.first { (file, line) = (place.url, place.range.start.line) }
+            guard let text = documents.first(where: { $0.url == file })?.editor?.text ?? (try? String(contentsOf: file, encoding: .utf8)) else { return NSSound.beep() }
+            let all = ReactSource.components(in: text)
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            // The declaration on the line the definition points at.
+            let offset = line.map { lines.prefix($0 + 1).reduce(0) { $0 + $1.utf16.count + 1 } - 1 }
+            guard let component = offset.flatMap({ end in all.last { $0.location <= end }?.component })
+                    ?? all.first(where: { $0.component.name == usage.name })?.component,
+                  PreviewModel.canPreview(file), !relativePath(of: file).contains("node_modules/") else {
+                errorMessage = String(localized: "\(usage.name) comes from a package, so it can’t be previewed on its own.")
+                return
+            }
+            preview(target(for: component, in: file, props: usage.props), beside: source)
+        }
+    }
+
+    private func preview(_ target: PreviewTarget, beside source: Tab.ID?) {
+        if let existing = previews.first(where: { $0.shows(target) }) {
+            existing.update(target)
+            if let tab = tab(for: existing.id) { show(tab) }
+            return
+        }
+        let model = PreviewModel(target)
+        model.project = { [weak self] in
             guard let self, isTrusted, let shellEnvironment,
-                  let folder = folder ?? selectedDocument?.url.deletingLastPathComponent() else { return nil }
+                  let folder = folder ?? model.file?.deletingLastPathComponent() else { return nil }
             return (folder, shellEnvironment)
         }
+        openBeside(.preview(model), source: source)
+        model.start()
+    }
+
+    /// Selects a tab in its pane and leaves the keyboard where it is.
+    private func show(_ tab: Tab) {
+        pane(containing: tab.id)?.selectedID = tab.id
+    }
+
+    /// Puts a new tab next to the one it's about: with the other previews if
+    /// there are some, else in a neighboring pane, else in a new one.
+    private func openBeside(_ tab: Tab, source: Tab.ID?) {
+        let origin = source.flatMap { pane(containing: $0) } ?? activePane
+        let withPreviews = orderedPanes.first { pane in
+            pane !== origin && pane.tabs.contains { if case .preview = $0 { true } else { false } }
+        }
+        let neighbor = [PaneEdge.right, .left, .bottom, .top].lazy
+            .compactMap { self.layout.neighbor(of: origin.id, toward: $0) }.first.flatMap { panes[$0] }
+        if let destination = withPreviews ?? neighbor ?? addPane(beside: origin, at: .right) ?? addPane(beside: origin, at: .bottom) {
+            destination.tabs.append(tab)
+            destination.selectedID = tab.id
+        } else {
+            insertAfterSelected(tab)
+            select(tab)
+        }
+    }
+
+    // MARK: What's running
+
+    @ObservationIgnored private let running = RunningModel()
+    /// The memory in use, while the window should mention it.
+    private(set) var memoryNotice: UInt64?
+    @ObservationIgnored private var hasMentionedMemory = false
+
+    func openRunning() {
+        memoryNotice = nil
+        if tab(for: running.id) == nil { insertAfterSelected(.running(running)) }
+        activate(.running(running))
+    }
+
+    /// Mentions, once, that memory use can be seen and reduced.
+    func watchMemory() async {
+        while !Task.isCancelled, !hasMentionedMemory, !UserDefaults.standard.bool(forKey: "hidesMemoryNotice") {
+            try? await Task.sleep(for: .seconds(30))
+            await running.measure(self)
+            guard running.sizes.total > 1_200_000_000, tab(for: running.id) == nil else { continue }
+            memoryNotice = running.sizes.total
+            hasMentionedMemory = true
+        }
+    }
+
+    func dismissMemoryNotice(forever: Bool) {
+        memoryNotice = nil
+        if forever { UserDefaults.standard.set(true, forKey: "hidesMemoryNotice") }
+    }
+
+    func closeUnchangedFiles() {
+        for tab in tabs where tab.document.map({ !$0.isDirty }) == true { close(tab) }
     }
 
     // MARK: Python
@@ -644,7 +759,6 @@ final class WindowModel {
     private func startGit() {
         guard git == nil, let folder else { return }
         let environment = loadEnvironment(in: folder)
-        connectPreview()
         loadPackageScripts()
         shellEnvironment = environment
         let intelligence = CodeIntelligence(folder: folder, environment: environment)
@@ -822,7 +936,7 @@ final class WindowModel {
             lastFileID = tab.id
             intelligence?.didShow(document)
         case .terminal: lastTerminalID = tab.id
-        case .git: break
+        case .git, .preview, .running: break
         }
         let url = tab.document?.url
         if explorerSelection != url { explorerSelection = url }
@@ -855,7 +969,7 @@ final class WindowModel {
         let needsAnswer = switch tab {
         case .file(let document): document.isDirty
         case .terminal(let session): session.isBusy
-        case .git: false
+        case .git, .preview, .running: false
         }
         if needsAnswer {
             select(tab)
@@ -868,6 +982,7 @@ final class WindowModel {
     func close(_ tab: Tab) {
         guard let pane = pane(containing: tab.id), let index = pane.tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         tab.terminal?.terminate()
+        if case .preview(let model) = tab { model.close() }
         if let document = tab.document {
             document.editor?.closePanels()
             intelligence?.didClose(document)

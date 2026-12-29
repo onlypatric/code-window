@@ -39,7 +39,7 @@ using system components as they are and leaving things out.
 | Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
 | Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
 | Editor | `NSTextView` | See [Architecture](architecture.md#editor) |
-| Trailing side | `.inspector` | Live preview, file history |
+| Trailing side | `.inspector` | File history |
 | Settings | `Settings` scene | Standard form, opened with ⌘, |
 
 The content area can be split into panes, up to four side by side and four
@@ -102,7 +102,7 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Show or hide sidebar | ⌃⌘S |
 | Go to the terminal, or back to the file | ⌃` |
 | Git | ⌃⌘G |
-| Show or hide preview | ⌥⌘P |
+| Preview This | ⌥⌘P |
 | Find / find in folder | ⌘F / ⇧⌘F |
 | Toggle comment | ⌘/ |
 | Move line up / down | ⌥↑ / ⌥↓ |

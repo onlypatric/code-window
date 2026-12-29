@@ -1,5 +1,6 @@
 import AppKit
 import Syntax
+import Workspace
 
 /// A text view for code: plain text, no automatic corrections, and typing
 /// commands that know about indentation, brackets and comments.
@@ -325,6 +326,18 @@ final class CodeTextView: NSTextView {
             setSelectedRange(NSRange(location: index, length: 0))
         }
         let menu = NSMenu()
+        if let document = editor?.document, let model = document.window {
+            let clicked = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            let title: String? = switch model.previewTarget(in: document, at: clicked) {
+            case .usage(let usage)?: String(localized: "Preview This <\(usage.name)>")
+            case .component(let component)?: String(localized: "Preview This: \(component.name ?? document.name)")
+            case .none: document.url.pathExtension.lowercased() == "html" ? String(localized: "Preview This Page") : nil
+            }
+            if let title {
+                menu.addItem(MenuAction.item(title) { model.previewSelection(at: clicked) })
+                menu.addItem(.separator())
+            }
+        }
         if let document = editor?.document, document.intelligence?.canAnswer(document) == true, let model = document.window {
             menu.addItem(MenuAction.item(String(localized: "Go to Definition")) { model.goToDefinition() })
             menu.addItem(MenuAction.item(String(localized: "Find References")) { model.findReferences() })

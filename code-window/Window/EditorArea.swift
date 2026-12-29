@@ -102,6 +102,12 @@ private struct PaneView: View {
                 .id(session.id)
         case .git(let git):
             GitTab(model: git) { [weak model] in model?.open($0) }
+        case .preview(let preview):
+            PreviewTab(window: model, model: preview)
+                .id(preview.id)
+        case .running(let running):
+            RunningTab(window: model, model: running)
+                .id(running.id)
         case nil:
             ContentUnavailableView {
                 Label("No Open Tabs", systemImage: "doc.text")

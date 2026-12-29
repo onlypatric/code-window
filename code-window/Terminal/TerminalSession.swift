@@ -93,6 +93,8 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
 
     /// Whether a program is running, so closing the tab would stop it. This
     /// asks the system, so it works for every shell.
+    var shellProcess: Int32? { view.process.shellPid > 0 ? view.process.shellPid : nil }
+
     var isBusy: Bool {
         if runningCommand != nil { return true }
         // While starting, the shell runs programs of its own.

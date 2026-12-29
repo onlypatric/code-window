@@ -21,6 +21,7 @@ function packageRoot(from) {
   return project;
 }
 const root = packageRoot(file);
+const hidden = !options.export && options.local ? "__preview_" + options.local : null;
 const own = createRequire(path.join(root, "package.json"));
 const tryResolve = (name) => { try { return own.resolve(name); } catch { return null; } };
 const print = (value) => process.stdout.write(JSON.stringify(value) + "\n");
@@ -44,7 +45,12 @@ function readProps() {
   const source = program.getSourceFile(file);
   const module = source && checker.getSymbolAtLocation(source);
   const components = {};
-  if (!module) return { components };
+  if (!source) return { components };
+  const exported = module ? checker.getExportsOfModule(module).map((s) => [s.name, s]) : [];
+  if (hidden) {
+    const local = checker.getSymbolsInScope(source, ts.SymbolFlags.Value).find((s) => s.name === options.local);
+    if (local) exported.push([hidden, local]);
+  }
 
   const isOwn = (symbol) => (symbol.declarations ?? []).some((d) => !d.getSourceFile().fileName.includes("/node_modules/"));
 
@@ -84,8 +90,7 @@ function readProps() {
     return value;
   }
 
-  for (let symbol of checker.getExportsOfModule(module)) {
-    const name = symbol.name;
+  for (let [name, symbol] of exported) {
     if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
     const signature = checker.getTypeOfSymbolAtLocation(symbol, source).getCallSignatures()[0];
     if (!signature) continue;
@@ -96,6 +101,8 @@ function readProps() {
       for (const property of type.getProperties()) {
         // The hundreds of HTML attributes would hide the component's own.
         if (!isOwn(property) && property.name !== "children") continue;
+        // The router's own, which a page preview fills in.
+        if (options.page && (property.name === "params" || property.name === "searchParams")) continue;
         const propertyType = checker.getTypeOfSymbolAtLocation(property, source);
         const optional = !!(property.flags & ts.SymbolFlags.Optional);
         const prop = { name: property.name, optional, type: checker.typeToString(propertyType), ...describe(propertyType, property) };
@@ -176,22 +183,71 @@ class Boundary extends React.Component {
   }
 }
 
-export function start(module) {
+/** Layouts return the whole document, which can't be nested in a page. */
+function unwrap(element) {
+  if (Array.isArray(element)) return element.map(unwrap);
+  if (!React.isValidElement(element)) return element;
+  if (element.type === "head") return null;
+  if (element.type !== "html" && element.type !== "body") return element;
+  const { children, className, style } = element.props;
+  return React.createElement("div", { key: element.key ?? element.type, className, style }, React.Children.map(children, unwrap));
+}
+
+export function start(module, { page, layouts, params }) {
   const isComponent = (v) => typeof v === "function" || (v && typeof v === "object" && "$$typeof" in v);
   const names = Object.keys(module).filter((n) => (n === "default" || /^[A-Z]/.test(n)) && isComponent(module[n]));
   const root = createRoot(document.getElementById("root"));
   let version = 0;
   // Functions are replaced by ones that say they were called.
-  window.__preview.render = (name, props, functions) => {
+  window.__preview.render = async (name, props, functions) => {
+    const turn = ++version;
     const Component = module[name] ?? module[names[0]];
     if (!Component) return root.render(null);
     const all = { ...props };
     for (const f of functions ?? []) all[f] = (...args) => window.__preview.log(f + "(" + args.map((a) => a?.nativeEvent ? "event" : JSON.stringify(a)).join(", ") + ")");
-    root.render(React.createElement(Boundary, { key: ++version }, React.createElement(React.Suspense, { fallback: null }, React.createElement(Component, all))));
+    if (page) { all.params ??= Promise.resolve(params); all.searchParams ??= Promise.resolve({}); }
+    try {
+      // A server component is a function to wait for. It works as long as
+      // it needs nothing that only the server has.
+      let node = Component.constructor?.name === "AsyncFunction" ? await Component(all) : React.createElement(Component, all);
+      for (const layout of [...layouts].reverse()) {
+        try {
+          const wrapped = await layout({ children: node, params: Promise.resolve(params) });
+          node = unwrap(wrapped);
+        } catch (error) {
+          window.__preview.log("A layout was left out: " + (error?.message ?? error));
+        }
+      }
+      if (turn !== version) return;
+      root.render(React.createElement(Boundary, { key: turn }, React.createElement(React.Suspense, { fallback: null }, node)));
+    } catch (error) {
+      window.__preview.fail(error?.message ?? error);
+    }
   };
   send({ components: names });
 }
 `;
+
+/** The layouts around an app router page, outermost first. */
+function layouts() {
+  if (!options.page) return [];
+  const found = [];
+  let folder = path.dirname(file);
+  while (folder.startsWith(root) && folder !== root) {
+    const layout = ["layout.tsx", "layout.jsx", "layout.js"].map((n) => path.join(folder, n)).find((n) => fs.existsSync(n));
+    if (layout && layout !== file) found.unshift(layout);
+    if (path.basename(folder) === "app") return found;
+    folder = path.dirname(folder);
+  }
+  return [];
+}
+
+/** Made-up values for the folders named `[like-this]`. */
+function routeParams() {
+  const values = {};
+  for (const [, rest, name] of file.matchAll(/\[(\.\.\.)?([\w-]+)\]/g)) values[name] = rest ? [name] : name;
+  return values;
+}
 
 /** The stylesheet every page of the app has, where Tailwind and fonts are set up. */
 function globalStyles() {
@@ -242,6 +298,10 @@ async function build() {
       build.onLoad({ filter: /.*/, namespace: "runtime" }, () => ({ contents: runtime, loader: "js", resolveDir: root }));
       // Files in `public` are asked for by path when the page runs.
       build.onResolve({ filter: /^\// }, (a) => a.kind === "url-token" ? { path: a.path, external: true } : null);
+      if (hidden) build.onLoad({ filter: /\.(tsx|jsx)$/ }, async (a) => a.path !== file ? null : {
+        contents: await fs.promises.readFile(a.path, "utf8") + `\nexport { ${options.local} as ${hidden} };\n`,
+        loader: a.path.endsWith(".tsx") ? "tsx" : "jsx", resolveDir: path.dirname(a.path),
+      });
       if (processor) build.onLoad({ filter: /\.css$/ }, async (a) => {
         if (a.path.includes("/node_modules/")) return null;
         const result = await processor.process(await fs.promises.readFile(a.path, "utf8"), { from: a.path, map: false });
@@ -250,11 +310,13 @@ async function build() {
     },
   };
 
+  const around = layouts();
   const entry = [
     ...styles.map((s) => `import ${JSON.stringify(s)};`),
     `import { start } from "preview:runtime";`,
     `import * as module from ${JSON.stringify(file)};`,
-    `start(module);`,
+    ...around.map((layout, i) => `import Layout${i} from ${JSON.stringify(layout)};`),
+    `start(module, { page: ${!!options.page}, layouts: [${around.map((_, i) => "Layout" + i)}], params: ${JSON.stringify(routeParams())} });`,
   ].join("\n");
 
   fs.mkdirSync(options.out, { recursive: true });
@@ -265,13 +327,15 @@ async function build() {
       outfile: path.join(options.out, "bundle.js"),
       bundle: true, format: "iife", jsx: "automatic", sourcemap: "inline", logLevel: "silent", metafile: true,
       plugins: [plugin],
+      absWorkingDir: root,
       loader: { ".js": "jsx", ".module.css": "local-css", ...Object.fromEntries(asset.map((e) => [e, "dataurl"])) },
       define: { "process.env": JSON.stringify(publicEnvironment()), "import.meta.env": JSON.stringify(publicEnvironment()) },
       nodePaths: [path.join(root, "node_modules")],
     });
     fs.writeFileSync(path.join(options.out, "index.html"), `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{margin:0;font-family:-apple-system,system-ui,sans-serif}#root{padding:16px}</style>
+<style>body{margin:0;font-family:-apple-system,system-ui,sans-serif}
+${options.page ? "#root{min-height:100vh}" : "body{display:flex;min-height:100vh;align-items:center;justify-content:center;background-image:radial-gradient(rgb(128 128 128/.25) 1px,transparent 1px);background-size:16px 16px}#root{padding:24px;max-width:100%;box-sizing:border-box}"}</style>
 ${fs.existsSync(path.join(options.out, "bundle.css")) ? '<link rel="stylesheet" href="bundle.css">' : ""}
 </head><body><div id="root"></div><script src="bundle.js"></script></body></html>`);
     // So the panel knows which changes matter.

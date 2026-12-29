@@ -17,6 +17,8 @@ final class ProjectChecker {
     /// There are shell scripts but no ShellCheck.
     private(set) var needsShellCheck = false
     private(set) var isInstalling = false
+    /// Nothing is checked by itself while this is on.
+    var isPaused = false
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var process: RunningScript?
@@ -30,6 +32,7 @@ final class ProjectChecker {
 
     /// Checks again after a pause, if it has been asked for before.
     func filesDidChange(_ changes: FolderChanges) {
+        guard !isPaused else { return }
         guard project != nil else { return }
         let matters = changes.files.keys.contains { path in
             // Build output and caches change all the time, also because of the checkers.

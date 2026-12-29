@@ -108,6 +108,8 @@ web.
 
 - [x] `package.json` scripts as one-click runs
 - [x] React component previews with editable props
+- [x] Preview This: a page, a component or an element as written, in a tab
+- [x] See what's running and its memory, and switch parts off
 - [ ] Several saved sets of props per component, shown side by side
 - [ ] Previews of async server components
 - [x] Live pages beside the code, from a dev server or an HTML file

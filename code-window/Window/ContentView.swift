@@ -61,10 +61,8 @@ struct ContentView: View {
             }
             .frame(minWidth: 400, minHeight: 250)
         }
-        .inspector(isPresented: $model.preview.isVisible) {
-            PreviewPanel(window: model, model: model.preview)
-                .inspectorColumnWidth(min: 280, ideal: 420, max: 900)
-        }
+        .overlay(alignment: .bottom) { MemoryNotice(model: model) }
+        .task { await model.watchMemory() }
         .navigationTitle(model.title)
         .toolbar { WindowToolbar(model: model) }
         .overlay(alignment: .top) {
@@ -167,9 +165,13 @@ private struct WindowToolbar: ToolbarContent {
             }
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("Preview", systemImage: "rectangle.righthalf.inset.filled") { model.togglePreview() }
-                .help("Component or page preview (⌥⌘P)")
-                .disabled(model.folder == nil)
+            Button("Preview", systemImage: "eye") { model.previewSelection() }
+                .help("Preview This (⌥⌘P)")
+                .disabled(!model.canPreview)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("What’s Running", systemImage: "gauge.with.dots.needle.33percent") { model.openRunning() }
+                .help("What’s running and the memory it uses")
         }
         ToolbarItem(placement: .primaryAction) {
             Button("New Terminal", systemImage: "terminal") { model.newTerminal() }
@@ -244,7 +246,7 @@ private struct WindowDialogs: ViewModifier {
                         if model.save(document) { model.close(tab) }
                     }
                     Button("Don’t Save", role: .destructive) { model.close(tab) }
-                case .terminal, .git:
+                case .terminal, .git, .preview, .running:
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -322,4 +324,26 @@ private struct ConflictAlert: ViewModifier {
     ContentView(folder: .constant(URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()))
         .frame(width: 1000, height: 650)
+}
+
+/// Says once that there's a way to see and stop what's using memory.
+private struct MemoryNotice: View {
+    let model: WindowModel
+
+    var body: some View {
+        if let size = model.memoryNotice {
+            HStack(spacing: 12) {
+                Text("Code Window is using \(Int64(size).formatted(.byteCount(style: .memory))). You can see what for, and switch parts off.")
+                Button("Show") { model.openRunning() }
+                Button("Not Now") { model.dismissMemoryNotice(forever: false) }
+                Button("Don’t Tell Me Again") { model.dismissMemoryNotice(forever: true) }
+            }
+            .font(.callout)
+            .controlSize(.small)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.bottom, 14)
+        }
+    }
 }

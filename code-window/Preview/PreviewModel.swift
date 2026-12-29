@@ -5,42 +5,44 @@ import UniformTypeIdentifiers
 import WebKit
 import Workspace
 
-/// What the preview panel shows: one React component on its own, or a page.
+/// What a preview shows.
+struct PreviewTarget: Equatable {
+    enum Kind: Equatable {
+        case component(file: URL, ReactSource.Component)
+        /// A dev server's address, or the path of an HTML file.
+        case page(String)
+    }
+
+    var kind: Kind
+    /// Filling the tab with the app's layouts around it, or small and centered.
+    var isPage = false
+    /// Values from the element that was clicked, as JSON.
+    var props: [String: String] = [:]
+}
+
+/// One preview tab: a React component on its own, or a page.
 @Observable
-final class PreviewModel: NSObject {
-    enum Mode: String, CaseIterable { case component, page }
+final class PreviewModel: NSObject, Identifiable {
+    let id = UUID()
+    private(set) var target: PreviewTarget
 
-    var isVisible = false
-    var mode = Mode.component
-
-    // MARK: Component
-
-    private(set) var file: URL?
-    /// Keeps showing this file while others are edited.
-    var isPinned = false
-    private(set) var names: [String] = []
-    var selected = "" { didSet { if selected != oldValue { render() } } }
-    private(set) var props: [String: [ComponentPreview.Prop]] = [:]
+    private(set) var props: [ComponentPreview.Prop] = []
     private(set) var note: String?
     private(set) var errors: [ComponentPreview.Build.Message] = []
     private(set) var runtimeError: String?
     private(set) var log: [String] = []
     private(set) var isBuilding = false
     private(set) var needsBundler = false
-    /// Drawing before the required props are known would only fail.
-    @ObservationIgnored private var hasProps = false
-    /// Nil is as wide as the panel.
+    /// Nil is as wide as the tab.
     var width: CGFloat?
     /// Nil follows the Mac.
     var isDark: Bool? { didSet { applyAppearance() } }
-
-    // MARK: Page
-
+    var showsProps = true
     var address = ""
 
-    /// The values of each component's props that are set, as JSON.
-    private var values: [String: [String: String]] = [:]
-    /// Lets the panel find the project and its tools.
+    /// Values changed here, as JSON. Nil for a prop left out on purpose.
+    private var changes: [String: String?] = [:]
+    /// Lets the preview find the project and its tools.
     @ObservationIgnored var project: (() -> (folder: URL, environment: Task<[String: String], Never>)?)?
 
     @ObservationIgnored private(set) lazy var webView: WKWebView = makeWebView()
@@ -48,14 +50,53 @@ final class PreviewModel: NSObject {
     @ObservationIgnored private var inputs: Set<String> = []
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    /// The name the page knows the component by.
+    @ObservationIgnored private var exportName = ""
+    @ObservationIgnored private var isReady = false
+    /// Drawing before the required props are known would only fail.
+    @ObservationIgnored private var hasProps = false
 
     private let out = FileManager.default.temporaryDirectory.appending(path: "CodeWindowPreview-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    init(_ target: PreviewTarget) {
+        self.target = target
+        super.init()
+        if case .page(let address) = target.kind { self.address = address }
+        if !target.props.isEmpty { changes = target.props.mapValues { $0 } }
+    }
+
+    var name: String {
+        switch target.kind {
+        case .component(let file, let component): component.name ?? file.deletingPathExtension().lastPathComponent
+        case .page(let address): address.hasPrefix("/") ? (address as NSString).lastPathComponent : address
+        }
+    }
+
+    var file: URL? {
+        if case .component(let file, _) = target.kind { file } else { nil }
+    }
+
+    /// Whether two targets would show the same thing.
+    func shows(_ other: PreviewTarget) -> Bool { target.kind == other.kind }
+
+    /// Takes new values or another layout for what's already shown.
+    func update(_ new: PreviewTarget) {
+        let isSame = new == target
+        target = new
+        if !new.props.isEmpty { changes = new.props.mapValues { $0 } }
+        if isSame { render() } else { start() }
+    }
+
+    func setIsPage(_ isPage: Bool) {
+        guard isPage != target.isPage else { return }
+        target.isPage = isPage
+        start()
+    }
 
     private func makeWebView() -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(files, forURLScheme: PreviewFiles.scheme)
         configuration.userContentController.add(WeakHandler(self), name: "preview")
-        configuration.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.isInspectable = true
         return view
@@ -66,43 +107,41 @@ final class PreviewModel: NSObject {
         webView.evaluateJavaScript("document.documentElement.classList.toggle('dark', \(isDark == true))")
     }
 
+    /// The web page's own program, which isn't counted as the app's.
+    var webProcess: Int32? {
+        let key = "_webProcessIdentifier"
+        guard webView.responds(to: NSSelectorFromString(key)), let id = webView.value(forKey: key) as? Int32, id > 0 else { return nil }
+        return id
+    }
+
     // MARK: Showing
 
     static func canPreview(_ url: URL) -> Bool { ["tsx", "jsx"].contains(url.pathExtension.lowercased()) }
 
-    /// Follows the file being edited, unless one is pinned.
-    func follow(_ url: URL?) {
-        guard isVisible, mode == .component, !isPinned, let url, Self.canPreview(url), url != file else { return }
-        show(url)
-    }
-
-    func show(_ url: URL) {
-        mode = .component
-        isVisible = true
-        file = url
-        (names, props, errors, runtimeError, note, log) = ([], [:], [], nil, nil, [])
-        selected = ""
-        hasProps = false
-        rebuild()
+    func start() {
+        switch target.kind {
+        case .component: rebuild()
+        case .page(let address): load(address)
+        }
     }
 
     /// Builds again after a change to a file the component uses, or to any
     /// file while the last build failed.
     func filesDidChange(_ paths: [String]) {
-        guard isVisible else { return }
-        if mode == .page {
+        guard file != nil else {
             if webView.url?.scheme == "file" { webView.reload() }
             return
         }
-        guard file != nil, !errors.isEmpty ? true : paths.contains(where: { inputs.contains($0) }) else { return }
+        guard !errors.isEmpty || paths.contains(where: { inputs.contains($0) }) else { return }
         rebuild(after: .milliseconds(150))
     }
 
     func rebuild(after delay: Duration = .zero) {
-        guard let file, let project = project?() else { return }
+        guard case .component(let file, let component) = target.kind, let project = project?() else { return }
         task?.cancel()
         generation += 1
         let generation = generation
+        let isPage = target.isPage
         task = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
@@ -114,21 +153,25 @@ final class PreviewModel: NSObject {
                 return
             }
             needsBundler = false
-            let request = ComponentPreview.Request(
+            var request = ComponentPreview.Request(
                 project: project.folder.plainPath, file: file.plainPath, out: out.plainPath, esbuild: esbuild)
+            request.export = component.export
+            request.local = component.name
+            request.page = isPage
+            exportName = component.export ?? "__preview_" + (component.name ?? "")
             do {
                 let build = try await ComponentPreview.build(request, environment: environment)
                 guard generation == self.generation else { return }
                 errors = build.errors
                 inputs = Set(build.inputs ?? []).union([file.plainPath])
                 guard build.errors.isEmpty else { return }
-                runtimeError = nil
+                (runtimeError, isReady) = (nil, false)
                 files.folders = [out] + (build.publicFolder.map { [URL(filePath: $0, directoryHint: .isDirectory)] } ?? [])
                 webView.load(URLRequest(url: URL(string: "\(PreviewFiles.scheme)://app/index.html")!))
                 // Reading the types takes longer than building, so it comes after.
                 let found = try await ComponentPreview.props(request, environment: environment)
                 guard generation == self.generation else { return }
-                props = found.components
+                props = found.components[exportName] ?? []
                 note = found.note
                 hasProps = true
                 render()
@@ -162,53 +205,49 @@ final class PreviewModel: NSObject {
 
     // MARK: Props
 
-    private var key: String { "preview:\(file?.plainPath ?? ""):\(selected)" }
+    private var key: String { "preview:\(file?.plainPath ?? ""):\(exportName)" }
 
-    /// The props of the selected component.
-    var selectedProps: [ComponentPreview.Prop] { props[selected] ?? [] }
-
-    /// What's set, starting with what was used last and what's required.
+    /// What's set: what's required, then what was used last, then changes.
     private var current: [String: String] {
-        if let set = values[key] { return set }
-        if let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String] { return saved }
-        return Dictionary(selectedProps.compactMap { prop in prop.value.map { (prop.name, $0) } }) { first, _ in first }
+        var values = Dictionary(props.compactMap { prop in prop.value.map { (prop.name, $0) } }) { first, _ in first }
+        // Values from a clicked element replace the remembered ones.
+        if target.props.isEmpty, let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: String] { values = saved }
+        for (name, value) in changes { values[name] = value }
+        return values
     }
 
     func value(of prop: ComponentPreview.Prop) -> String? { current[prop.name] }
 
     /// Sets a prop, or with nil leaves it out.
     func set(_ prop: ComponentPreview.Prop, to value: String?) {
-        var set = current
-        set[prop.name] = value
-        values[key] = set
-        UserDefaults.standard.set(set, forKey: key)
+        changes.updateValue(value, forKey: prop.name)
+        UserDefaults.standard.set(current, forKey: key)
         render()
     }
 
     func resetProps() {
-        values[key] = nil
+        (changes, target.props) = ([:], [:])
         UserDefaults.standard.removeObject(forKey: key)
         render()
     }
 
     /// Draws the component again with the current values, without building.
     private func render() {
-        guard hasProps, !names.isEmpty, !selected.isEmpty else { return }
+        guard isReady, hasProps else { return }
         runtimeError = nil
         var set = current
         // Children and other contents are typed as plain text.
-        for prop in selectedProps where prop.kind == .node {
+        for prop in props where prop.kind == .node {
             if let value = set[prop.name], !ComponentPreview.isValid(value) { set[prop.name] = ComponentPreview.json(value) }
         }
-        let functions = selectedProps.filter { $0.kind == .function }.map { ComponentPreview.json($0.name) }
-        webView.evaluateJavaScript("window.__preview.render(\(ComponentPreview.json(selected)), \(ComponentPreview.object(set)), [\(functions.joined(separator: ","))])")
+        let functions = props.filter { $0.kind == .function }.map { ComponentPreview.json($0.name) }
+        webView.evaluateJavaScript("void window.__preview.render(\(ComponentPreview.json(exportName)), \(ComponentPreview.object(set)), [\(functions.joined(separator: ","))])")
         if isDark != nil { applyAppearance() }
     }
 
     fileprivate func receive(_ message: [String: Any]) {
-        if let found = message["components"] as? [String] {
-            names = found.sorted { ($0 != "default" ? 0 : 1, $0) < ($1 != "default" ? 0 : 1, $1) }
-            if !names.contains(selected) { selected = names.first ?? "" }
+        if message["components"] != nil {
+            isReady = true
             render()
         } else if let line = message["log"] as? String {
             log.append(line)
@@ -224,11 +263,10 @@ final class PreviewModel: NSObject {
 
     /// Shows a page: a dev server's, or an HTML file.
     func load(_ text: String) {
-        mode = .page
-        isVisible = true
         let text = text.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         address = text
+        target.kind = .page(text)
         if text.hasPrefix("/") {
             let url = URL(filePath: text)
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
@@ -239,6 +277,8 @@ final class PreviewModel: NSObject {
 
     func close() {
         task?.cancel()
+        webView.stopLoading()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
         try? FileManager.default.removeItem(at: out)
     }
 }
@@ -268,7 +308,10 @@ private final class PreviewFiles: NSObject, WKURLSchemeHandler {
             // Nothing outside these folders.
             guard file.isInside(folder), let data = try? Data(contentsOf: file) else { continue }
             let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            task.didReceive(URLResponse(url: url, mimeType: type, expectedContentLength: data.count, textEncodingName: "utf-8"))
+            // Every build has the same addresses, so nothing may be kept.
+            let headers = ["Content-Type": type + "; charset=utf-8", "Content-Length": String(data.count), "Cache-Control": "no-store"]
+            guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers) else { break }
+            task.didReceive(response)
             task.didReceive(data)
             task.didFinish()
             return

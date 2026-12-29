@@ -27,6 +27,10 @@ final class CodeIntelligence {
     /// Servers that a file needs but that aren't installed.
     private(set) var missing: Set<ServerKind> = []
     private(set) var isInstalling = false
+    /// Servers switched off by hand, for as long as the window is open.
+    private(set) var disabled: Set<ServerKind> = []
+    /// The servers this window's files have asked for.
+    private(set) var kinds: [ServerKind] = []
     /// Why installing or starting failed.
     var failure: String?
     /// Servers that haven't answered yet, such as while reading a big project.
@@ -127,8 +131,31 @@ final class CodeIntelligence {
 
     // MARK: Servers
 
+    /// The programs behind the running servers.
+    var processes: [ServerKind: Int32] {
+        servers.compactMapValues { $0.server?.processID }
+    }
+
+    func setEnabled(_ isEnabled: Bool, for kind: ServerKind) {
+        if isEnabled {
+            disabled.remove(kind)
+            if files.values.contains(where: { $0.kinds.contains(kind) }) { start(kind) }
+        } else {
+            disabled.insert(kind)
+            let slot = servers.removeValue(forKey: kind)
+            slot?.stopTask?.cancel()
+            slot?.server?.stop()
+            loading.remove(kind)
+            for file in files.values where file.kinds.contains(kind) {
+                file.problems[kind] = nil
+                if let document = file.document { publish(file, in: document) }
+            }
+        }
+    }
+
     private func start(_ kind: ServerKind) {
-        guard servers[kind] == nil else { return }
+        if !kinds.contains(kind) { kinds.append(kind) }
+        guard servers[kind] == nil, !disabled.contains(kind) else { return }
         let slot = Slot()
         servers[kind] = slot
         launch(kind, slot)
@@ -307,9 +334,12 @@ final class CodeIntelligence {
                 range: editor.range(diagnostic.range), severity: severity, message: diagnostic.message,
                 source: diagnostic.source ?? kind.displayName, isUnused: isUnused, kind: kind, diagnostic: diagnostic)
         }
-        let all = file.kinds.flatMap { file.problems[$0] ?? [] }.sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
-        document.problems = all
-        editor.problemsDidChange()
+        publish(file, in: document)
+    }
+
+    private func publish(_ file: OpenFile, in document: Document) {
+        document.problems = file.kinds.flatMap { file.problems[$0] ?? [] }.sorted { ($0.range.location, $0.severity.rawValue) < ($1.range.location, $1.severity.rawValue) }
+        document.editor?.problemsDidChange()
     }
 
     // MARK: Questions

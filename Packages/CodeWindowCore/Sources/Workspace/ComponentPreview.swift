@@ -68,6 +68,12 @@ public enum ComponentPreview {
         public var out: String
         public var esbuild: String
 
+        /// The export to show. Nil with a `local` name that isn't exported.
+        public var export: String?
+        public var local: String?
+        /// Fills the panel and is wrapped in the app's layouts.
+        public var page = false
+
         public init(project: String, file: String, out: String, esbuild: String) {
             self.project = project
             self.file = file

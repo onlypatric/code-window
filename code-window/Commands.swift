@@ -377,9 +377,11 @@ struct RunCommands: Commands {
                 }
             }
             .disabled(model?.packageScripts.isEmpty != false)
-            Button("Show or Hide Preview") { model?.togglePreview() }
+            Button("Preview This") { model?.previewSelection() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
-                .disabled(model?.folder == nil)
+                .disabled(model?.canPreview != true)
+            Button("Show What’s Running") { model?.openRunning() }
+                .disabled(model == nil)
             Divider()
             Button("Make Script Executable") {
                 if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
