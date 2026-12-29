@@ -179,6 +179,38 @@ public struct Hover: Decodable, Equatable, Sendable {
     public var range: PositionRange?
 }
 
+/// The call being written, and which of its parameters.
+public struct Signature: Equatable, Sendable {
+    public var label: String
+    /// The parameter's place in the label, in UTF-16 units.
+    public var activeRange: NSRange?
+
+    /// Reads the answer to `textDocument/signatureHelp`.
+    public init?(_ result: JSONValue) {
+        func int(_ value: JSONValue?) -> Int? {
+            if case .number(let number) = value { Int(number) } else { nil }
+        }
+        guard case .array(let signatures) = result["signatures"], !signatures.isEmpty else { return nil }
+        let chosen = signatures[min(max(int(result["activeSignature"]) ?? 0, 0), signatures.count - 1)]
+        guard case .string(let label) = chosen["label"] else { return nil }
+        self.label = label
+        guard case .array(let parameters) = chosen["parameters"],
+              let active = int(chosen["activeParameter"]) ?? int(result["activeParameter"]) ?? Optional(0),
+              parameters.indices.contains(active) else { return }
+        // Given as its text, or as where it is.
+        switch parameters[active]["label"] {
+        case .string(let name):
+            let range = (label as NSString).range(of: name)
+            if range.location != NSNotFound { activeRange = range }
+        case .array(let ends):
+            if ends.count == 2, let start = int(ends[0]), let end = int(ends[1]), start <= end, end <= label.utf16.count {
+                activeRange = NSRange(location: start, length: end - start)
+            }
+        default: break
+        }
+    }
+}
+
 /// One result or several, as locations or links.
 struct Locations: Decodable, Sendable {
     var all: [Location] = []

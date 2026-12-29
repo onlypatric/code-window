@@ -1,5 +1,6 @@
 import AppKit
 import SwiftTerm
+import Workspace
 
 /// SwiftTerm's view, with the app's colors and the usual right-click menu.
 final class ShellView: LocalProcessTerminalView {
@@ -14,6 +15,33 @@ final class ShellView: LocalProcessTerminalView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyColors()
+    }
+
+    /// Called for a ⌘-click on something like `src/a.ts:3`.
+    var openReference: ((FileReference) -> Void)?
+
+    private var openedReference = ContinuousClock.Instant.now - .seconds(60)
+
+    override func mouseUp(with event: NSEvent) {
+        let found = event.modifierFlags.contains(.command) ? reference(at: convert(event.locationInWindow, from: nil)) : nil
+        // Set first: SwiftTerm may ask to open the same click as a link.
+        if found != nil { openedReference = .now }
+        super.mouseUp(with: event)
+        if let found { openReference?(found) }
+    }
+
+    /// A place in a file opens here, so SwiftTerm mustn't open it too.
+    override func requestOpenLink(source: TerminalView, request: TerminalLinkRequest) {
+        if .now - openedReference > .seconds(1) { super.requestOpenLink(source: source, request: request) }
+    }
+
+    private func reference(at point: NSPoint) -> FileReference? {
+        // The cursor is exactly one cell.
+        let cell = caretFrame.size
+        guard cell.width > 0, cell.height > 0 else { return nil }
+        let column = Int(point.x / cell.width), row = Int((bounds.height - point.y) / cell.height)
+        guard let text = visibleRowsText(row..<row + 1).first else { return nil }
+        return FileReference.find(in: text).first { NSLocationInRange(column, $0.range) }
     }
 
     /// Clicks land on SwiftTerm's drawing surface; send them to the terminal.

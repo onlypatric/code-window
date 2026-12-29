@@ -212,3 +212,34 @@ away. Ticks last as long as the window.
 links in the Run panel. ⌘P takes `page.tsx:12` to open a file at a line, so a
 place an assistant names can be pasted in.
 
+## Handing problems to Claude
+
+⌃⌘C, or the button above the Problems list, copies every error and warning as
+text: path, line, message and the line of code. Right-click one problem, or one
+in the editor, to copy just that. The Run panel's copy button does the same for a
+run: the command, how it ended and what it printed.
+
+## Linters
+
+The project check also runs ShellCheck on `.sh` and `.bash` files, offering to
+install it if it's missing, and the project's own ESLint where one is set up.
+Their findings update after files are saved, not while typing. Files and folders
+with problems are marked in the explorer, and marks beside the scroll bar show
+where in the open file they are.
+
+## Python
+
+| To | Do |
+| --- | --- |
+| Run all tests, the file's, or the one at the cursor | ⌘U, ⌥⌘U, ⇧⌘U |
+| Pick a virtual environment | Run ▸ Python Environment |
+| Sort imports and format on every save | Run ▸ Format Python on Save |
+
+Tests run with pytest, which the environment needs to have installed. The nearest
+`.venv` or `venv` is used unless one is chosen. Parameter hints appear above the
+line after `(` or a comma.
+
+## Files in terminals
+
+⌘-click something like `src/a.ts:12` to open it there.
+

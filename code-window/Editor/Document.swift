@@ -73,7 +73,7 @@ final class Document: Identifiable {
             }
             guard !Task.isCancelled, new != changes else { return }
             changes = new
-            editor.view.gutter.needsDisplay = true
+            editor.view.marksDidChange()
             if wantsFirstChange, !new.isEmpty { showFirstChange() }
         }
     }

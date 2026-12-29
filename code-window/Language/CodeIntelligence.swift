@@ -333,6 +333,11 @@ final class CodeIntelligence {
         try? await mainServer(for: document)?.server.resolve(item)
     }
 
+    func signature(_ document: Document, at position: Position) async -> Signature? {
+        guard let (server, url) = mainServer(for: document) else { return nil }
+        return try? await server.signature(url, at: position)
+    }
+
     func hover(_ document: Document, at position: Position) async -> Hover? {
         guard let (server, url) = mainServer(for: document) else { return nil }
         return try? await server.hover(url, at: position)

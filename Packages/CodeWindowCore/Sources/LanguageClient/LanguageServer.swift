@@ -114,6 +114,9 @@ public final class LanguageServer: Sendable {
                 ],
             ],
             "hover": ["contentFormat": ["markdown", "plaintext"]],
+            "signatureHelp": ["signatureInformation": [
+                "parameterInformation": ["labelOffsetSupport": true], "activeParameterSupport": true,
+            ]],
             "definition": ["linkSupport": true], "references": [:], "formatting": [:],
             "documentSymbol": ["hierarchicalDocumentSymbolSupport": true],
             "rename": ["prepareSupport": true],
@@ -221,6 +224,12 @@ public final class LanguageServer: Sendable {
     public func hover(_ url: URL, at position: Position) async throws -> Hover? {
         guard supports("hover") else { return nil }
         return try await connection.request("textDocument/hover", PlaceParams(textDocument: Document(uri: url.uri), position: position), as: Hover?.self)
+    }
+
+    public func signature(_ url: URL, at position: Position) async throws -> Signature? {
+        guard supports("signatureHelp") else { return nil }
+        let result = try await connection.request("textDocument/signatureHelp", PlaceParams(textDocument: Document(uri: url.uri), position: position), as: JSONValue.self)
+        return Signature(result)
     }
 
     public func definition(_ url: URL, at position: Position) async throws -> [Location] {

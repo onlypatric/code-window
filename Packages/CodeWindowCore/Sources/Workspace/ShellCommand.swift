@@ -31,8 +31,8 @@ public enum ShellCommand {
 
     /// The command that runs a Python file, with the virtual environment
     /// nearest to it, if it's in one of the project's folders.
-    public static func python(script: URL, from directory: URL, project: URL) -> String {
-        let interpreter = virtualPython(near: script.deletingLastPathComponent(), project: project)
+    public static func python(script: URL, from directory: URL, project: URL, interpreter chosen: URL? = nil) -> String {
+        let interpreter = (chosen ?? virtualPython(near: script.deletingLastPathComponent(), project: project))
             .map { quote(relative($0, to: directory)) } ?? "python3"
         return interpreter + " " + quote(relative(script, to: directory))
     }

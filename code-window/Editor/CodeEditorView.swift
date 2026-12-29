@@ -5,6 +5,7 @@ import Syntax
 final class CodeEditorView: NSView {
     let scrollView = NSScrollView()
     let gutter = GutterView()
+    let overview = OverviewView()
     var onScroll: (() -> Void)?
     var onLayout: (() -> Void)?
 
@@ -27,6 +28,8 @@ final class CodeEditorView: NSView {
         textView.postsFrameChangedNotifications = true
         addSubview(gutter)
         addSubview(scrollView)
+        // Above the text, beside the scroll bar.
+        addSubview(overview)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(didScroll), name: NSView.boundsDidChangeNotification,
@@ -73,7 +76,41 @@ final class CodeEditorView: NSView {
         if textView.frame.width != width || textView.frame.height < visible.height {
             textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, visible.height)))
         }
+        overview.frame = NSRect(x: bounds.width - OverviewView.width, y: 0, width: OverviewView.width, height: bounds.height)
         onLayout?()
+    }
+
+    /// Draws the line numbers and marks again.
+    func marksDidChange() {
+        gutter.needsDisplay = true
+        overview.needsDisplay = true
+    }
+}
+
+/// Where in the whole file the problems and changes are.
+final class OverviewView: NSView {
+    static let width: CGFloat = 5
+    weak var editor: CodeEditor?
+
+    override var isFlipped: Bool { true }
+    /// Clicks go to the scroll bar underneath.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let editor, let document = editor.document else { return }
+        let count = max(editor.lines.count, 1)
+        // A short file doesn't fill the view, and its marks shouldn't either.
+        let height = min(bounds.height, CGFloat(count) * EditorSettings.shared.fontSize * 1.4)
+        func mark(_ line: Int, _ color: NSColor) {
+            color.setFill()
+            NSRect(x: 0, y: min(height - 2, height * CGFloat(line) / CGFloat(count)), width: bounds.width, height: max(2, height / CGFloat(count))).fill()
+        }
+        for (line, kind) in document.changes.lines { mark(line, kind == .added ? .systemGreen : .systemBlue) }
+        for line in document.changes.removedBefore { mark(line, .systemRed) }
+        // Errors are drawn last, so they're never hidden.
+        for problem in document.problems.sorted(by: { $0.severity.rawValue > $1.severity.rawValue }) where problem.severity != .hint {
+            mark(editor.lines.line(at: problem.range.location), problem.severity == .error ? .systemRed : .systemYellow)
+        }
     }
 }
 

@@ -22,6 +22,8 @@ You're welcome to read the code, use it or fork it under the
 - Checks the whole project, so errors in files you haven't opened show too
 - Marks the lines that changed since the last commit, and copies a path with
   line numbers to paste into an AI assistant
+- Copies problems or a failed run, with the code they're about, to paste to Claude
+- Runs pytest on a project, a file or one test, and formats Python with Ruff
 - Lists what changed for review, and jumps to a `file:line` from the output or ⌘P
 - Runs Python, shell, JavaScript and TypeScript files, a selection, or a line you
   type, and shows the output under the editor. No terminal needed

@@ -91,6 +91,15 @@ final class RunModel {
         process?.stop()
     }
 
+    /// The command, how it ended and what it printed, for an assistant.
+    var report: String? {
+        guard let script, !output.isEmpty || failure != nil else { return nil }
+        let command = script.arguments.first == "-c" ? script.title
+            : ([script.executable.hasPrefix("/usr/bin/env") ? "" : (script.executable as NSString).lastPathComponent]
+                + script.arguments.filter { $0 != "-u" }).filter { !$0.isEmpty }.joined(separator: " ")
+        return ProblemReport.text(command: command, exitStatus: exitStatus, output: failure ?? output)
+    }
+
     func clear() {
         output = ""
     }

@@ -91,6 +91,10 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(model?.selectedDocument == nil)
 
+            Button("Copy Problems for Claude") { model?.copyAllProblems() }
+                .keyboardShortcut("c", modifiers: [.control, .command])
+                .disabled(model == nil)
+
             Button("Find in Folder…") { model?.showSearch() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
@@ -336,6 +340,30 @@ struct RunCommands: Commands {
             Button("Run File in Terminal") { model?.runSelectedInTerminal() }
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(model?.canRun != true)
+            Button("Run All Tests") { model?.runTests() }
+                .keyboardShortcut("u")
+                .disabled(model?.folder == nil)
+            Button("Run Tests in File") { model?.runTests(file: true) }
+                .keyboardShortcut("u", modifiers: [.command, .option])
+                .disabled(model?.selectedDocument?.language != .python)
+            Button("Run Test at Cursor") { model?.runTests(atCursor: true) }
+                .keyboardShortcut("u", modifiers: [.command, .shift])
+                .disabled(model?.selectedDocument?.language != .python)
+            Menu("Python Environment") {
+                Toggle("Nearest to Each File", isOn: Binding {
+                    model?.pythonEnvironment == nil
+                } set: { _ in model?.choosePythonEnvironment(nil) })
+                ForEach(model?.pythonEnvironments ?? [], id: \.self) { environment in
+                    Toggle(environment.lastPathComponent, isOn: Binding {
+                        model?.pythonEnvironment == environment
+                    } set: { _ in model?.choosePythonEnvironment(environment) })
+                }
+            }
+            .disabled(model?.folder == nil)
+            Toggle("Format Python on Save", isOn: Binding {
+                WindowModel.formatsPythonOnSave
+            } set: { WindowModel.formatsPythonOnSave = $0 })
+            Divider()
             Button("Make Script Executable") {
                 if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
             }

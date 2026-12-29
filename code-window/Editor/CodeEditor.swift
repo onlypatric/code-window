@@ -17,6 +17,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     private(set) var revision = 0
     private(set) lazy var completions = CompletionController(editor: self)
     private(set) lazy var hover = HoverController(editor: self)
+    private(set) lazy var signatures = SignatureController(editor: self)
     private var highlighter: Highlighter?
     private var startTask: Task<Void, Never>?
     private var highlightTask: Task<Void, Never>?
@@ -48,6 +49,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.editor = self
         storage.delegate = self
         view.gutter.editor = self
+        view.overview.editor = self
         view.onScroll = { [weak self] in
             self?.setNeedsHighlighting()
             self?.closePanels()
@@ -130,6 +132,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     func closePanels() {
         completions.hide()
         hover.hide()
+        signatures.hide()
     }
 
     // MARK: Places
@@ -196,7 +199,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
 
     func problemsDidChange() {
         textView.needsDisplay = true
-        view.gutter.needsDisplay = true
+        view.marksDidChange()
     }
 
     /// Keeps problems beside their text until the servers answer again.
@@ -247,7 +250,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         if lines.count != lineCount { view.updateGutterWidth(lineCount: lines.count) }
         let changedLines = (textStorage.string as NSString).lineRange(for: editedRange)
         view.makeRoom(forColumns: Self.longestLine(in: (textStorage.string as NSString).substring(with: changedLines)))
-        view.gutter.needsDisplay = true
+        view.marksDidChange()
         if startTask != nil || highlighter != nil { pendingEdits.append(edit) }
         setNeedsHighlighting()
         document?.textDidChange(length: textStorage.length)

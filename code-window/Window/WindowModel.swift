@@ -288,11 +288,76 @@ final class WindowModel {
         checker.check(folder: folder, environment: shellEnvironment) { [weak self] in await self?.filePaths() ?? [] }
     }
 
-    /// Problems in files that aren't open. Open ones have live ones.
+    /// What the project check found, without what's live for open files.
     var problemsElsewhere: [CheckedProblem] {
         guard let folder else { return [] }
-        let open = Set(documents.map { $0.url.plainPath })
-        return checker.problems.filter { !open.contains(folder.plainPath + "/" + $0.path) }
+        // A language server reports these files itself, and is newer.
+        let live = Set(documents.filter { intelligence?.canAnswer($0) == true }.map { $0.url.plainPath })
+        return checker.problems.filter { problem in
+            // Linters have no server here, so theirs always show.
+            let isServers = problem.code.hasPrefix("TS") || problem.path.hasSuffix(".py") || problem.path.hasSuffix(".pyi")
+            return !isServers || !live.contains(folder.plainPath + "/" + problem.path)
+        }
+    }
+
+    /// The worst problem of each file and of the folders above it.
+    var problemMarks: [String: Problem.Severity] {
+        guard let folder else { return [:] }
+        var marks: [String: Problem.Severity] = [:]
+        func add(_ path: String, _ severity: Problem.Severity) {
+            var path = path
+            while path.count > folder.plainPath.count {
+                if marks[path] == .error { return }
+                marks[path] = severity
+                path = (path as NSString).deletingLastPathComponent
+            }
+        }
+        for problem in problemsElsewhere {
+            add(folder.plainPath + "/" + problem.path, problem.severity == .error ? .error : .warning)
+        }
+        for document in documents {
+            for problem in document.problems where problem.severity != .hint { add(document.url.plainPath, problem.severity) }
+        }
+        return marks
+    }
+
+    // MARK: For an assistant
+
+    private func line(_ number: Int, of url: URL) -> String {
+        let text = documents.first { $0.url == url }?.editor?.text ?? (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.indices.contains(number - 1) ? String(lines[number - 1]) : ""
+    }
+
+    func reportItem(_ problem: Problem, in document: Document) -> ProblemReport.Item {
+        let position = document.editor?.position(problem.range.location)
+        let line = (position?.line ?? 0) + 1
+        return ProblemReport.Item(
+            path: relativePath(of: document.url), line: line, column: (position?.character ?? 0) + 1,
+            isError: problem.severity == .error, message: problem.message, code: problem.diagnostic.codeName,
+            source: self.line(line, of: document.url))
+    }
+
+    func reportItem(_ problem: CheckedProblem) -> ProblemReport.Item {
+        ProblemReport.Item(
+            path: problem.path, line: problem.line, column: problem.column, isError: problem.severity == .error,
+            message: problem.message, code: problem.code,
+            source: folder.map { line(problem.line, of: $0.appending(path: problem.path, directoryHint: .notDirectory)) } ?? "")
+    }
+
+    func copyForAssistant(_ items: [ProblemReport.Item]) {
+        guard !items.isEmpty else { return NSSound.beep() }
+        copy(ProblemReport.text(for: items))
+    }
+
+    /// Every problem there is, errors and warnings.
+    func copyAllProblems() {
+        let open = documents.flatMap { document in
+            document.problems.filter { $0.severity != .hint }.map { reportItem($0, in: document) }
+        }
+        // Enough for an assistant to start on, however broken the project is.
+        let others = problemsElsewhere.sorted { $0.severity.rawValue < $1.severity.rawValue }.prefix(200).map { reportItem($0) }
+        copyForAssistant(open + others)
     }
 
     func open(_ problem: CheckedProblem) {
@@ -378,10 +443,11 @@ final class WindowModel {
     func open(_ reference: FileReference, from directory: URL?) {
         var path = reference.path
         if path.hasPrefix("@"), !path.hasPrefix("@/") { path.removeFirst() }
-        let url = path.hasPrefix("/")
-            ? URL(filePath: path, directoryHint: .notDirectory)
-            : (directory ?? folder)?.appending(path: path, directoryHint: .notDirectory).standardizedFileURL
-        guard let url, FileManager.default.fileExists(atPath: url.plainPath) else { return NSSound.beep() }
+        // A program may name files from its own folder or from the project's.
+        let candidates = path.hasPrefix("/")
+            ? [URL(filePath: path, directoryHint: .notDirectory)]
+            : [directory, folder].compactMap { $0?.appending(path: path, directoryHint: .notDirectory).standardizedFileURL }
+        guard let url = candidates.first(where: { FileManager.default.fileExists(atPath: $0.plainPath) }) else { return NSSound.beep() }
         let position = Position(line: max(0, reference.line - 1), character: max(0, reference.column - 1))
         open(url, showing: .lines(PositionRange(start: position, end: position)))
         selected.map(activate)
@@ -406,9 +472,88 @@ final class WindowModel {
     /// Follows the folder's repository, once the folder is trusted.
     private(set) var git: GitModel?
 
+    // MARK: Python
+
+    private var environmentKey: String { "python:" + (folder?.plainPath ?? "") }
+
+    /// The virtual environment chosen by hand, or nil for the nearest one.
+    private(set) var pythonEnvironment: URL?
+
+    var pythonEnvironments: [URL] { folder.map(PythonProject.environments) ?? [] }
+
+    private var chosenInterpreter: URL? { pythonEnvironment?.appending(path: "bin/python", directoryHint: .notDirectory) }
+
+    private func loadEnvironment(in folder: URL) -> Task<[String: String], Never> {
+        let saved = UserDefaults.standard.string(forKey: environmentKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
+        pythonEnvironment = saved.flatMap { pythonEnvironments.contains($0) ? $0 : nil }
+        let chosen = pythonEnvironment?.plainPath
+        return Task {
+            var environment = await ShellEnvironment.load(in: folder)
+            environment["CODE_WINDOW_VENV"] = chosen
+            return environment
+        }
+    }
+
+    /// Uses another virtual environment for running, checking and completion.
+    func choosePythonEnvironment(_ environment: URL?) {
+        guard let folder else { return }
+        UserDefaults.standard.set(environment?.plainPath, forKey: environmentKey)
+        let task = loadEnvironment(in: folder)
+        shellEnvironment = task
+        guard intelligence != nil else { return }
+        // The language servers only look when they start.
+        intelligence?.stop()
+        let new = CodeIntelligence(folder: folder, environment: task)
+        intelligence = new
+        for document in documents where document.state == .ready {
+            document.problems = []
+            new.didOpen(document)
+        }
+        if checker.hasChecked { checkProject() }
+    }
+
+    static var formatsPythonOnSave: Bool {
+        get { UserDefaults.standard.bool(forKey: "formatPythonOnSave") }
+        set { UserDefaults.standard.set(newValue, forKey: "formatPythonOnSave") }
+    }
+
+    /// Formats a saved Python file with Ruff and saves it again, unless it was
+    /// edited in the meantime.
+    private func tidy(_ document: Document) {
+        guard let folder, isTrusted, let shellEnvironment, let editor = document.editor else { return }
+        let revision = editor.revision, text = editor.text
+        Task {
+            let environment = await shellEnvironment.value
+            guard let command = LanguageTools(environment: environment).command(for: .ruff, project: folder),
+                  let tidied = await PythonProject.tidy(text, file: document.url, ruff: command.executable, environment: command.environment),
+                  editor.revision == revision, tidied != text else { return }
+            let whole = PositionRange(start: editor.position(0), end: editor.position((editor.textView.string as NSString).length))
+            editor.apply([Edit(range: whole, newText: tidied)])
+            _ = try? document.save()
+        }
+    }
+
+    /// Runs pytest on the whole project, the current file, or the test at the cursor.
+    func runTests(file: Bool = false, atCursor: Bool = false) {
+        var target: URL?, test: String?
+        if file || atCursor {
+            guard let document = selectedDocument, document.language == .python, !document.isDirty || save(document) else { return NSSound.beep() }
+            target = document.url
+            if atCursor {
+                guard let name = PythonProject.test(at: document.cursor.line - 1, in: document.editor?.text ?? "")
+                else { return NSSound.beep() }
+                test = name
+            }
+        } else if !saveAll() {
+            return
+        }
+        guard let project = folder ?? target?.deletingLastPathComponent() else { return NSSound.beep() }
+        start(.tests(target, test: test, project: project, interpreter: chosenInterpreter))
+    }
+
     private func startGit() {
         guard git == nil, let folder else { return }
-        let environment = Task { await ShellEnvironment.load(in: folder) }
+        let environment = loadEnvironment(in: folder)
         shellEnvironment = environment
         let intelligence = CodeIntelligence(folder: folder, environment: environment)
         self.intelligence = intelligence
@@ -536,6 +681,7 @@ final class WindowModel {
     func newTerminal(in directory: URL? = nil, running command: String? = nil) {
         whenTrusted { [self] in
             let session = TerminalSession(directory: directory ?? folder ?? .homeDirectory)
+            session.view.openReference = { [weak self, weak session] in self?.open($0, from: session?.directory) }
             session.onExit = { [weak self, weak session] in
                 if let self, let session, let tab = tab(for: session.id) { close(tab) }
             }
@@ -991,7 +1137,8 @@ final class WindowModel {
         let project = folder ?? document.url.deletingLastPathComponent()
         guard let script = Script.file(
             document.url, firstLine: document.editor?.firstLine ?? "",
-            isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath), project: project)
+            isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath), project: project,
+            interpreter: chosenInterpreter)
         else { return NSSound.beep() }
         start(script)
     }
@@ -1043,7 +1190,7 @@ final class WindowModel {
         run.remember(code)
         run.input = ""
         let project = folder ?? .homeDirectory
-        start(.code(code, run.language, in: project, project: project))
+        start(.code(code, run.language, in: project, project: project, interpreter: chosenInterpreter))
     }
 
     /// Runs with the same environment as a terminal would have.
@@ -1066,7 +1213,7 @@ final class WindowModel {
             let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
             let directory = idle?.terminal?.directory ?? folder ?? document.url.deletingLastPathComponent()
             let command = switch document.language {
-            case .python: ShellCommand.python(script: document.url, from: directory, project: folder ?? directory)
+            case .python: ShellCommand.python(script: document.url, from: directory, project: folder ?? directory, interpreter: chosenInterpreter)
             case .javascript, .typescript: "node " + ShellCommand.quote(document.url.plainPath)
             default:
                 ShellCommand.run(
@@ -1095,6 +1242,7 @@ final class WindowModel {
         do {
             let isSaved = try document.save(overwriting: overwriting)
             if !isSaved { select(.file(document)) }
+            else if document.language == .python, Self.formatsPythonOnSave { tidy(document) }
             return isSaved
         } catch {
             errorMessage = error.localizedDescription
@@ -1260,5 +1408,16 @@ final class WindowModel {
 
     private func perform(_ action: () throws -> Void) {
         do { try action() } catch { errorMessage = error.localizedDescription }
+    }
+}
+
+extension Diagnostic {
+    /// The code as written, such as `F821` or `2322` as `TS2322`.
+    var codeName: String {
+        switch code {
+        case .string(let text): text
+        case .number(let number): "TS\(Int(number))"
+        default: ""
+        }
     }
 }

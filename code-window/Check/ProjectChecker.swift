@@ -14,6 +14,9 @@ final class ProjectChecker {
     private(set) var hasChecked = false
     /// Checkers that couldn't run, and why.
     private(set) var notes: [String] = []
+    /// There are shell scripts but no ShellCheck.
+    private(set) var needsShellCheck = false
+    private(set) var isInstalling = false
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var process: RunningScript?
@@ -31,9 +34,25 @@ final class ProjectChecker {
         let matters = changes.files.keys.contains { path in
             // Build output and caches change all the time, also because of the checkers.
             !path.split(separator: "/").contains { $0 == "node_modules" || ($0.hasPrefix(".") && $0 != ".") }
-                && ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "json", "py", "pyi", "toml"].contains((path as NSString).pathExtension)
+                && ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "json", "py", "pyi", "toml", "sh", "bash", "zsh"].contains((path as NSString).pathExtension)
         }
         if matters || !changes.needRescan.isEmpty { start(after: .milliseconds(1500)) }
+    }
+
+    /// Downloads ShellCheck with the other Python tools, into the app's folder.
+    func installShellCheck() {
+        guard let project, !isInstalling else { return }
+        isInstalling = true
+        Task {
+            let tools = LanguageTools(environment: await project.environment.value)
+            do {
+                try await tools.install(for: .ty)
+            } catch {
+                notes.append(String(localized: "ShellCheck couldn’t be installed"))
+            }
+            isInstalling = false
+            start(after: .zero)
+        }
     }
 
     func stop() {
@@ -94,9 +113,35 @@ final class ProjectChecker {
             }
         }
 
+        // ESLint runs where the project set it up.
+        let setUps = own.filter { path in
+            let name = (path as NSString).lastPathComponent
+            return name.hasPrefix("eslint.config.") || name.hasPrefix(".eslintrc")
+        }
+        for part in Set(setUps.map { ($0 as NSString).deletingLastPathComponent }).sorted().prefix(12) {
+            let directory = part.isEmpty ? folder : folder.appending(path: part, directoryHint: .notDirectory)
+            guard let linter = Self.installed("eslint/bin/eslint.js", from: directory, project: folder) else {
+                notes.append(String(localized: "ESLint is set up but not installed. Run npm install."))
+                break
+            }
+            let script = Script(executable: "/usr/bin/env", arguments: ["node", linter, ".", "-f", "json"], directory: directory, title: "eslint")
+            await collect(script, environment, .eslint, in: part, into: &found, notes: &notes)
+            if Task.isCancelled { return }
+        }
+
+        // ShellCheck knows Bash and sh, but not zsh.
+        let scripts = own.filter { $0.hasSuffix(".sh") || $0.hasSuffix(".bash") }
+        needsShellCheck = !scripts.isEmpty && tools.shellCheck == nil
+        if !scripts.isEmpty, let shellCheck = tools.shellCheck {
+            let script = Script(executable: shellCheck.plainPath, arguments: ["-f", "gcc", "--"] + scripts.prefix(500), directory: folder, title: "shellcheck")
+            await collect(script, environment, .shellcheck, in: "", into: &found, notes: &notes)
+            if Task.isCancelled { return }
+        }
+
         // Both Python checkers report an undefined name; once is enough.
         let undefined = Set(found.filter { $0.code == "unresolved-reference" }.map { "\($0.path):\($0.line):\($0.column)" })
         found.removeAll { $0.code == "F821" && undefined.contains("\($0.path):\($0.line):\($0.column)") }
+        found = found.map { $0.relative(to: folder.plainPath) }
         problems = Array(Set(found)).sorted { ($0.path, $0.line, $0.column) < ($1.path, $1.line, $1.column) }
         self.notes = notes
         isChecking = false
@@ -125,7 +170,7 @@ final class ProjectChecker {
         let problems = CheckedProblem.parse(text, from: checker, in: part)
         found += problems
         // It failed without pointing at a file, such as on a bad setting.
-        if problems.isEmpty, status != 0 {
+        if problems.isEmpty, status != 0, !(checker == .eslint && text.contains("\"filePath\"")) {
             let start = text.split(whereSeparator: \.isNewline).prefix(3).joined(separator: "\n")
             notes.append(start.isEmpty ? String(localized: "\(script.title) couldn’t run") : "\(script.title): \(start)")
         }
@@ -133,10 +178,15 @@ final class ProjectChecker {
 
     /// The TypeScript that the project installed, for this folder or one above.
     private static func compiler(from directory: URL, project: URL) -> String? {
+        installed("typescript/bin/tsc", from: directory, project: project)
+    }
+
+    /// A file in the nearest `node_modules` that has it.
+    private static func installed(_ path: String, from directory: URL, project: URL) -> String? {
         var folder = directory
         while true {
-            let compiler = folder.appending(path: "node_modules/typescript/bin/tsc", directoryHint: .notDirectory)
-            if FileManager.default.fileExists(atPath: compiler.plainPath) { return compiler.plainPath }
+            let file = folder.appending(path: "node_modules/" + path, directoryHint: .notDirectory)
+            if FileManager.default.fileExists(atPath: file.plainPath) { return file.plainPath }
             guard folder.plainPath != project.plainPath, folder.isInside(project) else { return nil }
             folder = folder.deletingLastPathComponent()
         }

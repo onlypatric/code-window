@@ -72,7 +72,9 @@ public struct LanguageTools: Sendable {
             return .init(executable: path, arguments: ["--lsp", "--stdio"], environment: environment,
                          settings: ["typescript": settings, "javascript": settings, "js/ts": settings])
         case .ty, .ruff:
-            let environments = [".venv", "venv"].map { project.appending(path: $0) }
+            // One chosen by hand comes first.
+            let chosen = environment["CODE_WINDOW_VENV"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+            let environments = [chosen].compactMap(\.self) + [".venv", "venv"].map { project.appending(path: $0) }
             let name = "bin/\(kind.rawValue)"
             guard let path = existing(environments.map { $0.appending(path: name) } + [folder.appending(path: "python/" + name)])
             else { return nil }
@@ -93,6 +95,11 @@ public struct LanguageTools: Sendable {
         }
     }
 
+    /// ShellCheck, from the app's Python tools or else from `PATH`.
+    public var shellCheck: URL? {
+        existing([folder.appending(path: "python/bin/shellcheck")]) ?? program("shellcheck")
+    }
+
     public struct Missing: Error, Equatable, Sendable {
         /// `node` or `python3`.
         public let program: String
@@ -109,7 +116,7 @@ public struct LanguageTools: Sendable {
             guard let python = program("python3") else { throw Missing(program: "python3") }
             let environment = folder.appending(path: "python")
             try run(python, ["-m", "venv", environment.path(percentEncoded: false)])
-            try run(environment.appending(path: "bin/pip"), ["install", "--disable-pip-version-check", "--upgrade", "ty", "ruff"])
+            try run(environment.appending(path: "bin/pip"), ["install", "--disable-pip-version-check", "--upgrade", "ty", "ruff", "shellcheck-py"])
         case .typescript, .html, .css, .json:
             guard let npm = program("npm") else { throw Missing(program: "node") }
             let package = folder.appending(path: "package.json")

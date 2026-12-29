@@ -330,6 +330,15 @@ final class CodeTextView: NSTextView {
         }
         if let model = editor?.document?.window {
             menu.addItem(MenuAction.item(String(localized: "Copy Path with Line Numbers")) { model.copyReference() })
+            if let document = editor?.document, let editor {
+                let line = editor.lines.line(at: selectedRange().location)
+                let here = document.problems.filter { $0.severity != .hint && editor.lines.line(at: $0.range.location) == line }
+                if !here.isEmpty {
+                    menu.addItem(MenuAction.item(String(localized: "Copy Problem for Claude")) {
+                        model.copyForAssistant(here.map { model.reportItem($0, in: document) })
+                    })
+                }
+            }
             menu.addItem(.separator())
         }
         for (title, action) in [(String(localized: "Cut"), #selector(cut(_:))), (String(localized: "Copy"), #selector(copy(_:))), (String(localized: "Paste"), #selector(paste(_:)))] {
@@ -391,7 +400,10 @@ final class CodeTextView: NSTextView {
             || !perform(rules.typing(typed ?? "", in: contents, selection: selectedRange())) {
             super.insertText(string, replacementRange: replacementRange)
         }
-        if let typed, !hasMarkedText() { editor?.completions.didType(typed) }
+        if let typed, !hasMarkedText() {
+            editor?.completions.didType(typed)
+            editor?.signatures.didType(typed)
+        }
     }
 
     override func doCommand(by selector: Selector) {
@@ -399,6 +411,14 @@ final class CodeTextView: NSTextView {
         if editor?.completions.handle(selector) == true { return }
         // Moving the cursor away ends the completion.
         if selector != #selector(deleteBackward(_:)) { editor?.completions.hide() }
+        // Escape closes the parameters. Moving to another line does too.
+        if selector == #selector(cancelOperation(_:)), editor?.signatures.isVisible == true {
+            editor?.signatures.hide()
+            return
+        }
+        if ![#selector(deleteBackward(_:)), #selector(moveLeft(_:)), #selector(moveRight(_:)), #selector(insertTab(_:))].contains(selector) {
+            editor?.signatures.hide()
+        }
         editor?.hover.hide()
         super.doCommand(by: selector)
     }
@@ -419,6 +439,7 @@ final class CodeTextView: NSTextView {
     override func deleteBackward(_ sender: Any?) {
         if hasMarkedText() || !perform(rules.deleteBackward(in: contents, selection: selectedRange())) { super.deleteBackward(sender) }
         editor?.completions.didDelete()
+        editor?.signatures.didDelete()
     }
 
     func toggleComment() {

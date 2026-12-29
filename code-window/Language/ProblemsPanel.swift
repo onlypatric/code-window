@@ -11,7 +11,7 @@ struct ProblemsPanel: View {
         let others = window.problemsElsewhere
         VStack(spacing: 0) {
             header
-            if files.isEmpty, others.isEmpty, window.checker.notes.isEmpty {
+            if files.isEmpty, others.isEmpty, window.checker.notes.isEmpty, !window.checker.needsShellCheck {
                 ContentUnavailableView("No Problems", systemImage: "checkmark.circle")
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -24,6 +24,9 @@ struct ProblemsPanel: View {
                                     line: (document.editor?.position(problem.range.location).line ?? 0) + 1) {
                                     window.open(document.url, showing: .range(problem.range))
                                 }
+                                .contextMenu {
+                                    Button("Copy for Claude") { window.copyForAssistant([window.reportItem(problem, in: document)]) }
+                                }
                             }
                         }
                     }
@@ -34,9 +37,23 @@ struct ProblemsPanel: View {
                                 row(problem.severity == .error ? .error : .warning, problem.message, line: problem.line) {
                                     window.open(problem)
                                 }
+                                .contextMenu {
+                                    Button("Copy for Claude") { window.copyForAssistant([window.reportItem(problem)]) }
+                                    Button("Copy This File’s Problems") { window.copyForAssistant(problems.map { window.reportItem($0) }) }
+                                }
                             }
                         } header: {
                             Text(verbatim: path).lineLimit(1).truncationMode(.head)
+                        }
+                    }
+                    if window.checker.needsShellCheck {
+                        Section("Shell Scripts") {
+                            if window.checker.isInstalling {
+                                ProgressView("Installing…").controlSize(.small)
+                            } else {
+                                Button("Install ShellCheck") { window.checker.installShellCheck() }
+                                    .buttonStyle(.link)
+                            }
                         }
                     }
                     if !window.checker.notes.isEmpty {
@@ -65,6 +82,10 @@ struct ProblemsPanel: View {
                 Text("Open files only")
             }
             Spacer(minLength: 4)
+            Button("Copy All for Claude", systemImage: "doc.on.clipboard") { window.copyAllProblems() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Copy All for Claude (⌃⌘C)")
             Button("Check Project", systemImage: "arrow.clockwise") { window.checkProject() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)

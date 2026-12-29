@@ -66,12 +66,15 @@ web.
 - [x] F8 / ⇧F8 next and previous problem
 - [x] The message written after the line, dimmed
 - [x] Colored marks on tabs
-- [ ] Colored marks on files in the explorer
+- [x] Colored marks on files and folders with problems
 - [x] Problems for files that aren't open (⌃⌘3 checks the project)
-- [ ] Marks beside the scroll bar showing where problems and matches are
-- [ ] Click a `file:line` in terminal output to jump there
+- [x] Marks beside the scroll bar showing where problems and changes are
+- [ ] Marks there for search matches too
+- [x] ⌘-click a `file:line` in a terminal to jump there
+- [x] Copy problems, or a failed run, ready to paste to Claude (⌃⌘C)
 - [x] Python traceback lines become links in the Run panel
-- [ ] ShellCheck for shell scripts, ESLint for web
+- [x] ShellCheck for shell scripts, ESLint for web, in the project check
+- [ ] Show their findings as you type
 
 ## Next: get anywhere in two keys
 
@@ -88,15 +91,15 @@ web.
 
 - [x] Run file (⌘R), with the project's virtual environment
 - [x] Run the selection or the line (⇧⌘R)
-- [ ] Choose a different virtual environment
-- [ ] Format and sort imports with Ruff on save
-- [ ] Parameter hints while typing a call
-- [ ] pytest: run the test at the cursor, the file, or all
-- [ ] Debugger with breakpoints
+- [x] Choose a different virtual environment
+- [x] Format and sort imports with Ruff on save (Run menu, off at first)
+- [x] Parameter hints while typing a call
+- [x] pytest: run the test at the cursor, the file, or all
 
 ## Shell
 
-- [ ] ShellCheck and shfmt
+- [x] ShellCheck
+- [ ] shfmt
 - [x] Run a typed command without a terminal (⌘K)
 - [x] Run the selection or the line (⇧⌘R)
 - [ ] Offer to make a new script executable
@@ -175,6 +178,7 @@ notebooks, a minimap, and languages beyond Python, shell and web.
 
 ## Settled
 
+- A debugger. Printing, the Run panel and tests cover what it would be for.
 - **term-swift stays separate.** It is a reference for the terminal, not a
   dependency.
 - **No Mac App Store.** The app is for personal use.

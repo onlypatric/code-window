@@ -33,6 +33,7 @@ struct FileExplorer: View {
             // Code projects have long trees, so keep the rows compact.
             .environment(\.sidebarRowSize, .small)
             .environment(\.gitMarks, model.git?.marks ?? [:])
+            .environment(\.problemMarks, model.problemMarks)
             .onChange(of: model.renaming) { _, url in
                 // A row out of view doesn't exist, and couldn't take the keyboard.
                 if let url { proxy.scrollTo(url) }
@@ -81,6 +82,7 @@ private struct FileLabel: View {
     let item: FileItem
     let model: WindowModel
     @Environment(\.gitMarks) private var marks
+    @Environment(\.problemMarks) private var problems
 
     var body: some View {
         Label {
@@ -91,6 +93,7 @@ private struct FileLabel: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
+                if let severity = problems[item.url.plainPath] { ProblemIcon(severity: severity).imageScale(.small) }
                 if let kind = marks[item.url.plainPath] { ChangeMark(kind: kind) }
             }
         } icon: {
@@ -119,6 +122,8 @@ private struct FileLabel: View {
 extension EnvironmentValues {
     /// The changed files by full path, worked out once for the whole tree.
     @Entry var gitMarks: [String: FileChange.Kind] = [:]
+    /// The worst problem of files and folders, by full path.
+    @Entry var problemMarks: [String: Problem.Severity] = [:]
 }
 
 /// A letter for a file that isn't committed as it is.
