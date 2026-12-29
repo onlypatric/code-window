@@ -128,6 +128,10 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Run all tests / file's tests / test at cursor | ⌘U / ⌥⌘U / ⇧⌘U |
 | Run file / selection / typed command | ⌘R / ⇧⌘R / ⌘K |
 | Run in a terminal / stop | ⌥⌘R / ⌃⌘. |
+| Settings | ⌘, |
+| Fold / unfold | ⌥⌘← / ⌥⌘→, with ⇧ for all |
+| Wrap lines | ⌥Z |
+| Show hidden files | ⇧⌘. |
 | Select next occurrence | ⌘D |
 | Go to definition | ⌃⌘J, or ⌘-click |
 | Find references | ⌃⌘R |

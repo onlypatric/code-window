@@ -142,31 +142,34 @@ web.
 
 ## Editor comfort
 
-- [ ] Folding
-- [ ] Sticky scroll: the current function's first line stays on top
-- [ ] Indent guides
-- [ ] Soft wrap switch (⌥Z)
+- [x] Folding
+- [x] Sticky scroll: the current function's first line stays on top
+- [x] Indent guides
+- [x] Soft wrap switch (⌥Z)
 - [x] Gutter change bars for Git, with ⌥F8 to the next change
-- [ ] Revert or stage a block from its bar, and see what was there before
-- [ ] Blame for the current line
-- [ ] Snippets
-- [ ] A switch to show hidden files in the explorer
-- [ ] `.editorconfig`, line endings and encodings
+- [x] Revert or stage a block from its bar, and see what was there before
+- [x] Blame for the current line
+- [x] Snippets, yours and the project's
+- [x] A switch to show hidden files in the explorer
+- [x] `.editorconfig`, line endings and encodings
 
 ## Settings and looks
 
-- [ ] A small Settings window: font, size, tab width, format on save
-- [ ] Choice of syntax themes, light and dark
-- [ ] Change keyboard shortcuts
+- [x] A small Settings window: font, size, tab width, format on save
+- [x] Settings and snippets per project, in `.codewindow`
+- [x] Choice of syntax themes, light and dark
+- [x] Change keyboard shortcuts
 
 ## Speed, always
 
-- [ ] Measure launch time and get it under 0.5 s
-- [ ] Open a folder and show the tree before anything else starts
+- [x] Measure launch time and get it under 0.5 s
+- [ ] Show the file tree in the window's first frame (it follows about 0.2 s later)
 - [ ] Start language servers only when a file needs one, after it's on screen
 - [ ] Colors for the first screen in the same frame as the text
 - [ ] Keep a timing log in debug builds, so slowdowns are noticed
-- [ ] Check memory after closing windows and panes
+- [x] Check memory after closing tabs and panes
+- [ ] Check memory after closing windows
+- [ ] Key press within one frame in very long files (13 to 18 ms at 10,000 lines)
 
 ## Maybe: see the shape of the code
 

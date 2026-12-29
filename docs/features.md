@@ -304,6 +304,46 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - File ▸ Trim Spaces on Save removes trailing spaces and ends the file with a
   line break. Markdown is left alone.
 
+## Settings
+
+Code Window ▸ Settings (⌘,) holds the font, theme, indentation, what saving
+does and your own shortcuts. A project can say otherwise in its `.codewindow`
+folder, which View ▸ Settings Files creates and opens:
+
+```json
+{
+  "tabWidth": 2,
+  "insertSpaces": true,
+  "trimOnSave": true,
+  "finalNewline": true,
+  "endOfLine": "lf",
+  "wrap": false,
+  "hide": ["dist"]
+}
+```
+
+The other keys are `indentGuides`, `stickyScroll`, `blame`, `showHidden`,
+`formatPythonOnSave` and `formatWebOnSave`. The project's settings win over
+yours, and `.editorconfig` wins over both for the files it names. A file that
+already has its own indentation keeps it unless one of those two says otherwise.
+
+`.codewindow/snippets.json` takes VS Code's snippet format. Type the prefix and
+press Tab, or pick it from the completions. Snippets for every project are in
+View ▸ Settings Files ▸ My Snippets.
+
+## Reading code
+
+- The arrow beside a line folds the block under it (⌥⌘← and ⌥⌘→, with ⇧ for
+  every block).
+- Sticky scroll keeps the first lines of the blocks you're inside at the top.
+  Click one to go there.
+- The line you rest on shows who last changed it, and when.
+- Click a change bar to see what was there, then revert or stage just that block.
+- View has switches for wrapping (⌥Z), sticky scroll, indent guides, blame and
+  hidden files (⇧⌘.).
+- Files in UTF-16 or Latin-1, or with a byte order mark, are saved as they came.
+  The bar above the editor says so.
+
 ## Pages and scripts
 
 Right-click an HTML file and choose Preview This Page. It reloads as you save,

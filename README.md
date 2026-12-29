@@ -43,6 +43,10 @@ You're welcome to read the code, use it or fork it under the
 - Brings back your tabs and splits when you reopen a folder
 - Runs zsh in terminal tabs
 - Has a Git tab with a graph, for committing, branching, merging and conflicts
+- Folds blocks, keeps the current function's first line in sight, shows who
+  changed a line, and stages or reverts one block
+- Has themes, snippets and your own shortcuts, with settings per project in
+  `.codewindow`
 
 It is still early. Live preview and debugging are not built yet; the
 [roadmap](ROADMAP.md) tracks what is.

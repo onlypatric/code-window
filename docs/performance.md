@@ -76,6 +76,33 @@ in milestone 0.
 
 ### Results
 
+Release build on 2026-12-30, on a made-up project of 1,000 React files (131,000
+lines) and one 10,000-line Python file. Launch is timed from starting the
+program until its window is on screen; the rest is timed inside the app.
+
+| Measure | Result |
+| --- | --- |
+| Window on screen | 0.47 s (an empty SwiftUI app: 0.27 s) |
+| File tree shown | 0.69 s |
+| Open a small file, first and later | 0.11 s, 0.07 s |
+| Open the 10,000-line file | 0.09 s |
+| Key press, middle value, lines 1 and 5,000 | 13 ms, 18 ms |
+| Scroll by a screen, middle value | 23 ms |
+| Fold every block, first time | 0.6 s |
+| Memory: folder open | 47 MB |
+| Memory: 41 files open | 180 to 210 MB |
+| Memory: after closing them, six times over | 150 to 170 MB, not growing |
+
+Key presses and scrolling include waiting for the redraw, and are over the
+one-frame target. Switching off indent guides, sticky scroll and blame changed
+nothing. VS Code wasn't measured on this project.
+
+Two leaks turned up and are fixed: a closed file kept its text layout, and
+everything read from a language server stayed in memory. Before, memory passed
+350 MB in the same six rounds.
+
+### Earlier results
+
 | Date | Build | Project | App | App and tools | VS Code |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | Milestone 0, empty window | VS Code: folder with one small Python file | 67 MB | 67 MB | 724 MB |
