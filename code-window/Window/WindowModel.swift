@@ -7,7 +7,7 @@ import Workspace
 
 /// The lists the sidebar can show.
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case files, search, problems
+    case files, search, problems, imports
 
     var id: Self { self }
 
@@ -16,6 +16,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .files: "Files"
         case .search: "Search"
         case .problems: "Problems"
+        case .imports: "Imports"
         }
     }
 
@@ -24,6 +25,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .files: "folder"
         case .search: "magnifyingglass"
         case .problems: "exclamationmark.triangle"
+        case .imports: "point.3.connected.trianglepath.dotted"
         }
     }
 
@@ -33,6 +35,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .files: "No Folder Open"
         case .search: "Nothing to Search"
         case .problems: "No Problems"
+        case .imports: "No Folder Open"
         }
     }
 
@@ -42,6 +45,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         case .files: "1"
         case .search: "2"
         case .problems: "3"
+        case .imports: "4"
         }
     }
 }
@@ -96,6 +100,7 @@ final class WindowModel {
 
     let search = SearchModel()
     let run = RunModel()
+    let imports = ImportsModel()
     /// The login shell's variables, read once when first needed.
     @ObservationIgnored private var shellEnvironment: Task<[String: String], Never>?
 
@@ -160,6 +165,7 @@ final class WindowModel {
             await root.refresh(after: change)
             git?.refresh()
             search.filesDidChange()
+            imports.filesDidChange()
             intelligence?.filesDidChange(change)
             for document in documents where change.affects(document.url.deletingLastPathComponent()) {
                 await document.refreshFromDisk()
