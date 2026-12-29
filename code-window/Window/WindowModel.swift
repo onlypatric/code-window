@@ -95,6 +95,9 @@ final class WindowModel {
     }
 
     let search = SearchModel()
+    let run = RunModel()
+    /// The login shell's variables, read once when first needed.
+    @ObservationIgnored private var shellEnvironment: Task<[String: String], Never>?
 
     func showSearch() {
         // Searching for what's selected saves typing it again.
@@ -168,6 +171,7 @@ final class WindowModel {
     /// discarded edits aren't asked about when quitting.
     func windowDidClose() {
         for session in tabs.compactMap(\.terminal) { session.terminate() }
+        run.stop()
         git?.stop()
         git = nil
         intelligence?.stop()
@@ -214,6 +218,7 @@ final class WindowModel {
     private func startGit() {
         guard git == nil, let folder else { return }
         let environment = Task { await ShellEnvironment.load(in: folder) }
+        shellEnvironment = environment
         let intelligence = CodeIntelligence(folder: folder, environment: environment)
         self.intelligence = intelligence
         for document in documents where document.state == .ready { intelligence.didOpen(document) }
@@ -779,22 +784,97 @@ final class WindowModel {
 
     /// Whether the selected file can be run.
     var canRun: Bool {
-        [.shell, .python].contains(selectedDocument?.language) && selectedDocument?.state == .ready
+        [.shell, .python, .javascript, .typescript].contains(selectedDocument?.language) && selectedDocument?.state == .ready
     }
 
-    /// Saves the selected file and runs it in a terminal, reusing one that
-    /// has nothing to do.
+    /// Saves the selected file and runs it in the Run panel.
     func runSelected() {
+        guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
+        let project = folder ?? document.url.deletingLastPathComponent()
+        guard let script = Script.file(
+            document.url, firstLine: document.editor?.firstLine ?? "",
+            isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath), project: project)
+        else { return NSSound.beep() }
+        start(script)
+    }
+
+    /// Runs the selected lines, or the line with the cursor.
+    func runSelection() {
+        guard canRun, let document = selectedDocument, let textView = document.editor?.textView else { return }
+        let text = textView.string as NSString
+        var range = textView.selectedRange()
+        if range.length == 0 { range = text.lineRange(for: range) }
+        let code = Self.unindented(text.substring(with: range))
+        guard !code.isEmpty else { return NSSound.beep() }
+        let project = folder ?? document.url.deletingLastPathComponent()
+        let language: Script.Language = switch document.language {
+        case .python: .python
+        case .shell: .bash
+        default: .node
+        }
+        start(.code(code, language, in: project, project: project))
+    }
+
+    /// Without the indent the lines share, so Python takes a part of a block.
+    private static func unindented(_ code: String) -> String {
+        let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+        let indent = lines.filter { !$0.allSatisfy(\.isWhitespace) }
+            .map { $0.prefix { $0 == " " || $0 == "\t" }.count }.min() ?? 0
+        return lines.map { String($0.dropFirst(indent)) }.joined(separator: "\n").trimmingCharacters(in: .newlines)
+    }
+
+    func showRunPanel() {
+        run.show(focusing: true)
+    }
+
+    func closeRunPanel() {
+        run.isVisible = false
+        if let tab = selected { activate(tab) }
+    }
+
+    /// What's in the Run panel's field: an answer for the running program, or
+    /// else code to run.
+    func runTypedCode() {
+        if run.isRunning {
+            run.send(run.input)
+            run.input = ""
+            return
+        }
+        let code = run.input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return }
+        run.remember(code)
+        run.input = ""
+        let project = folder ?? .homeDirectory
+        start(.code(code, run.language, in: project, project: project))
+    }
+
+    /// Runs with the same environment as a terminal would have.
+    private func start(_ script: Script) {
+        whenTrusted { [self] in
+            run.isVisible = true
+            let folder = folder ?? .homeDirectory
+            let environment = shellEnvironment ?? Task { await ShellEnvironment.load(in: folder) }
+            shellEnvironment = environment
+            Task { run.run(script, environment: await environment.value) }
+        }
+    }
+
+    /// For scripts that need a real terminal: saves the file and runs it in
+    /// one, reusing one that has nothing to do.
+    func runSelectedInTerminal() {
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
         whenTrusted { [self] in
             let last = lastTerminalID.flatMap(tab(for:))
             let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
             let directory = idle?.terminal?.directory ?? folder ?? document.url.deletingLastPathComponent()
-            let command = document.language == .python
-                ? ShellCommand.python(script: document.url, from: directory, project: folder ?? directory)
-                : ShellCommand.run(
+            let command = switch document.language {
+            case .python: ShellCommand.python(script: document.url, from: directory, project: folder ?? directory)
+            case .javascript, .typescript: "node " + ShellCommand.quote(document.url.plainPath)
+            default:
+                ShellCommand.run(
                     script: document.url, from: directory, firstLine: document.editor?.firstLine ?? "",
                     isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath))
+            }
             if let idle {
                 activate(idle)
                 idle.terminal?.run(command)

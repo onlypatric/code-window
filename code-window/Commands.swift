@@ -308,6 +308,19 @@ struct RunCommands: Commands {
             Button("Run File") { model?.runSelected() }
                 .keyboardShortcut("r")
                 .disabled(model?.canRun != true)
+            Button("Run Selection or Line") { model?.runSelection() }
+                .keyboardShortcut("r", modifiers: [.command, .shift])
+                .disabled(model?.canRun != true)
+            Button("Run Command…") { model?.showRunPanel() }
+                .keyboardShortcut("k")
+                .disabled(model == nil)
+            Button("Stop") { model?.run.stop() }
+                .keyboardShortcut(".", modifiers: [.command, .control])
+                .disabled(model?.run.isRunning != true)
+            Divider()
+            Button("Run File in Terminal") { model?.runSelectedInTerminal() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(model?.canRun != true)
             Button("Make Script Executable") {
                 if let url = model?.selectedDocument?.url { model?.makeExecutable(url) }
             }

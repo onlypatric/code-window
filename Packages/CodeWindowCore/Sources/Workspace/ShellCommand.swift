@@ -32,20 +32,22 @@ public enum ShellCommand {
     /// The command that runs a Python file, with the virtual environment
     /// nearest to it, if it's in one of the project's folders.
     public static func python(script: URL, from directory: URL, project: URL) -> String {
-        var folder = script.deletingLastPathComponent()
-        var interpreter = "python3"
-        search: while true {
+        let interpreter = virtualPython(near: script.deletingLastPathComponent(), project: project)
+            .map { quote(relative($0, to: directory)) } ?? "python3"
+        return interpreter + " " + quote(relative(script, to: directory))
+    }
+
+    /// The interpreter of the virtual environment nearest to a folder.
+    static func virtualPython(near start: URL, project: URL) -> URL? {
+        var folder = start
+        while true {
             for name in [".venv", "venv"] {
                 let candidate = folder.appending(path: "\(name)/bin/python", directoryHint: .notDirectory)
-                if FileManager.default.isExecutableFile(atPath: candidate.plainPath) {
-                    interpreter = quote(relative(candidate, to: directory))
-                    break search
-                }
+                if FileManager.default.isExecutableFile(atPath: candidate.plainPath) { return candidate }
             }
-            guard folder != project, folder.isInside(project) else { break }
+            guard folder != project, folder.isInside(project) else { return nil }
             folder = folder.deletingLastPathComponent()
         }
-        return interpreter + " " + quote(relative(script, to: directory))
     }
 
     /// A path as typed from a folder: from it if it's inside, or else whole.

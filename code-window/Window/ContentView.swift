@@ -37,8 +37,12 @@ struct ContentView: View {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 250, max: 400)
         } detail: {
-            EditorArea(model: model)
-                .frame(minWidth: 400, minHeight: 250)
+            VStack(spacing: 0) {
+                EditorArea(model: model)
+                    .frame(minHeight: 150)
+                if model.run.isVisible { RunPanel(window: model, model: model.run) }
+            }
+            .frame(minWidth: 400, minHeight: 250)
         }
         .navigationTitle(model.title)
         .toolbar { WindowToolbar(model: model) }
@@ -109,11 +113,18 @@ private struct WindowToolbar: ToolbarContent {
             }
         }
         ToolbarItem(placement: .primaryAction) { ProblemButton(model: model) }
-        if model.canRun {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Run File", systemImage: "play") { model.runSelected() }
+        ToolbarItem(placement: .primaryAction) {
+            if model.run.isRunning {
+                Button("Stop", systemImage: "stop.fill") { model.run.stop() }
+                    .help("Stop (⌃⌘.)")
+            } else if model.canRun {
+                Button("Run File", systemImage: "play.fill") { model.runSelected() }
                     .help("Run File (⌘R)")
             }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button("Run Command", systemImage: "bolt") { model.showRunPanel() }
+                .help("Run Bash or Python (⌘K)")
         }
         if model.folder != nil {
             ToolbarItem(placement: .primaryAction) { GitButton(model: model) }
