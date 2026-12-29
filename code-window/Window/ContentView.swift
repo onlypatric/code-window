@@ -40,6 +40,11 @@ struct ContentView: View {
     /// Only the first window of a launch goes back to the last folder.
     private static var hasLaunched = false
 
+    /// Whether the first window is still on its way back to the last folder.
+    static var isAboutToReopen: Bool {
+        !hasLaunched && UserDefaults.standard.string(forKey: "lastFolder").map { FileManager.default.fileExists(atPath: $0) } == true
+    }
+
     private func reopenLastFolder() {
         defer { Self.hasLaunched = true }
         guard !Self.hasLaunched, folder == nil, ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1",

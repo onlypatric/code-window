@@ -149,9 +149,11 @@ final class Connection: Sendable {
     private static func read(_ handle: FileHandle, _ receive: (Data) -> Void) {
         var buffer = Data()
         let separator = Data("\r\n\r\n".utf8)
-        while true {
+        // Each turn has its own pool: this thread lives as long as the server,
+        // and without one everything it ever read would stay in memory.
+        while autoreleasepool(invoking: {
             let chunk = handle.availableData
-            if chunk.isEmpty { return }
+            if chunk.isEmpty { return false }
             buffer += chunk
             while let header = buffer.range(of: separator) {
                 let text = String(decoding: buffer[buffer.startIndex..<header.lowerBound], as: UTF8.self)
@@ -163,7 +165,8 @@ final class Connection: Sendable {
                 receive(Data(buffer[header.upperBound..<header.upperBound + length]))
                 buffer = Data(buffer[(header.upperBound + length)...])
             }
-        }
+            return true
+        }) {}
     }
 
     // MARK: Ending

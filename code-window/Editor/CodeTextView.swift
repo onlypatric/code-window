@@ -413,6 +413,10 @@ final class CodeTextView: NSTextView {
 
     var contents: NSString { string as NSString }
 
+    /// The text as it is stored, without a copy. It changes under you, so it's
+    /// for looking things up while drawing or folding, not for keeping.
+    var characters: NSString { textStorage?.mutableString ?? "" }
+
     /// Makes a change as one step for undo.
     private func perform(_ change: TypingChange?) -> Bool {
         guard let change, isEditable else { return false }

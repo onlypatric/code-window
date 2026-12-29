@@ -72,6 +72,25 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         view.makeRoom(forColumns: Self.longestLine(in: text))
     }
 
+    /// Something in the system keeps parts of a text view that has been in a
+    /// window, a few megabytes for each file ever opened. So it's emptied, once
+    /// whatever let the editor go is over.
+    isolated deinit {
+        textView.delegate = nil
+        textView.textStorage?.delegate = nil
+        Task { [textView] in Self.takeApart(textView) }
+    }
+
+    private static func takeApart(_ textView: CodeTextView) {
+        guard textView.window == nil, let content = textView.textContentStorage, let layout = textView.textLayoutManager else { return }
+        content.delegate = nil
+        // Laying out nothing retires the views made for each line.
+        textView.textStorage?.setAttributedString(NSAttributedString())
+        layout.textViewportLayoutController.layoutViewport()
+        content.removeTextLayoutManager(layout)
+        content.textStorage = NSTextStorage()
+    }
+
     /// Another view of the same text, with its own cursor and scrolling. Edits
     /// made in it go to the original, which keeps undo and tells everyone else.
     convenience init(document: Document, mirroring original: CodeEditor) {

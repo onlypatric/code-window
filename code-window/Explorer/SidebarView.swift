@@ -7,21 +7,9 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Sidebar Section", selection: $model.sidebarSection) {
-                ForEach(SidebarSection.allCases) { section in
-                    Label {
-                        Text(section.title)
-                    } icon: {
-                        Image(systemName: section.symbol)
-                    }
-                    .labelStyle(.iconOnly)
-                    .help(Text(section.title))
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(.horizontal)
-            .padding(.bottom, 8)
+            SectionSwitcher(selection: $model.sidebarSection)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
 
             if model.sidebarSection == .files, let root = model.root {
                 FileExplorer(model: model, root: root)
@@ -36,10 +24,51 @@ struct SidebarView: View {
                 ReviewPanel(window: model)
             } else if model.sidebarSection == .problems {
                 ProblemsPanel(window: model)
+            } else if model.sidebarSection == .files, ContentView.isAboutToReopen || model.folder != nil {
+                // The tree is on its way; a placeholder would only flash.
+                Color.clear
             } else {
                 EmptySection(section: model.sidebarSection)
                     .onDrop(of: [.fileURL], delegate: ContentDrop(model: model))
             }
+        }
+    }
+}
+
+/// A segmented control made in AppKit: SwiftUI's takes a tenth of a second to
+/// appear the first time, which is felt at launch.
+private struct SectionSwitcher: NSViewRepresentable {
+    @Binding var selection: SidebarSection
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let sections = SidebarSection.allCases
+        let control = NSSegmentedControl(
+            images: sections.map { NSImage(systemSymbolName: $0.symbol, accessibilityDescription: String(localized: $0.title)) ?? NSImage() },
+            trackingMode: .selectOne, target: context.coordinator, action: #selector(Coordinator.choose))
+        for (index, section) in sections.enumerated() {
+            control.setToolTip(String(localized: section.title), forSegment: index)
+        }
+        control.segmentDistribution = .fillEqually
+        control.setAccessibilityLabel(String(localized: "Sidebar Section"))
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        control.selectedSegment = SidebarSection.allCases.firstIndex(of: selection) ?? 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    final class Coordinator: NSObject {
+        var selection: Binding<SidebarSection>
+
+        init(selection: Binding<SidebarSection>) { self.selection = selection }
+
+        @objc func choose(_ control: NSSegmentedControl) {
+            let sections = SidebarSection.allCases
+            if sections.indices.contains(control.selectedSegment) { selection.wrappedValue = sections[control.selectedSegment] }
         }
     }
 }

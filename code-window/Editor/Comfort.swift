@@ -21,14 +21,20 @@ final class Folds: NSObject, @MainActor NSTextContentStorageDelegate {
     ) -> Bool {
         guard !hidden.isEmpty, let start = element.elementRange?.location else { return true }
         let location = manager.offset(from: manager.documentRange.location, to: start)
-        return !hidden.contains { NSLocationInRange(location, $0) }
+        // Asked about every paragraph, so not one range after another.
+        var low = 0, high = hidden.count
+        while low < high {
+            let middle = (low + high) / 2
+            if NSMaxRange(hidden[middle]) <= location { low = middle + 1 } else { high = middle }
+        }
+        return low == hidden.count || location < hidden[low].location
     }
 }
 
 extension CodeEditor {
     /// Columns before the text of a line, or nil if it's blank.
     func indent(ofLine line: Int) -> Int? {
-        let text = textView.string as NSString
+        let text = textView.characters
         var index = lines.start(ofLine: line), columns = 0
         while index < text.length {
             switch text.character(at: index) {
@@ -48,7 +54,7 @@ extension CodeEditor {
 
     /// The line that ends after the last one, or the end of the text.
     private func end(ofLine line: Int) -> Int {
-        line + 1 < lines.count ? lines.start(ofLine: line + 1) : textView.string.utf16.count
+        line + 1 < lines.count ? lines.start(ofLine: line + 1) : textView.characters.length
     }
 
     func isFolded(line: Int) -> Bool { folds.headers.contains(lines.start(ofLine: line)) }
@@ -174,7 +180,7 @@ extension CodeEditor {
 
     /// Puts back what a run of lines was before.
     func revert(_ block: ChangeBlock) {
-        let start = block.newStart < lines.count ? lines.start(ofLine: block.newStart) : textView.string.utf16.count
+        let start = block.newStart < lines.count ? lines.start(ofLine: block.newStart) : textView.characters.length
         let length = block.new.reduce(0) { $0 + $1.utf16.count }
         replace(NSRange(location: start, length: length), with: block.old.joined(), cursor: 0)
     }
@@ -185,7 +191,7 @@ extension CodeEditor {
     func expandSnippet() -> Bool {
         let cursor = textView.selectedRange().location
         guard textView.selectedRange().length == 0, textView.isEditable, let window = document?.window else { return false }
-        let text = textView.string as NSString
+        let text = textView.characters
         let line = text.lineRange(for: NSRange(location: cursor, length: 0))
         let before = text.substring(with: NSRange(location: line.location, length: cursor - line.location))
         let word = String(before.reversed().prefix { !$0.isWhitespace && !"()[]{}\"'`;,".contains($0) }.reversed())
@@ -271,7 +277,7 @@ final class StickyView: NSView {
         guard let editor, let storage = editor.textView.textStorage else { return }
         SyntaxTheme.background.setFill()
         bounds.fill()
-        let text = storage.string as NSString
+        let text = editor.textView.characters
         let x = gutterWidth + 5 - editor.textView.visibleRect.minX
         for (row, line) in shown.enumerated() where line < editor.lines.count {
             var range = text.lineRange(for: NSRange(location: editor.lines.start(ofLine: line), length: 0))
