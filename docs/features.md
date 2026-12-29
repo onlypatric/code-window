@@ -221,6 +221,12 @@ run: the command, how it ended and what it printed.
 
 ## Linters
 
+While you type in a JavaScript or TypeScript file, the project's own ESLint
+looks at it. A finding with a ready-made fix is a green suggestion: fix it with
+⌘. or the right-click menu. Code ▸ Apply Safe Fixes takes only the rules'
+automatic fixes, not optional ones that change what the code does. Nothing is
+fixed on save.
+
 The project check also runs ShellCheck on `.sh` and `.bash` files, offering to
 install it if it's missing, and the project's own ESLint where one is set up.
 Their findings update after files are saved, not while typing. Files and folders
@@ -257,6 +263,8 @@ neighboring pane, else in a new split.
 
 The Component and Page switch overrides the guess.
 
+- **Sets:** Save Set keeps the current values; the grid button shows the saved
+  sets side by side.
 - **Props** come from the component's TypeScript types: fields, switches and
   menus, and JSON for objects. Callbacks are listed when they're called. The
   values are remembered for each component.
@@ -268,8 +276,9 @@ The Component and Page switch overrides the guess.
 - **Size and appearance:** phone, tablet or desktop width, light or dark.
 
 It needs React in the project, and esbuild, which the tab offers to download.
-It isn't the app's real server: API routes and server actions don't run, and an
-async server component works only if it needs nothing from the server. Building
+It isn't the app's real server: API routes and server actions don't run.
+Async server components render with empty cookies and headers; reading files or
+a database doesn't work. Building
 runs the project's own code, so the folder has to be trusted.
 
 ## What's Running
@@ -279,15 +288,37 @@ language server, preview and terminal. Servers and the project check can be
 switched off until the window closes, and tabs closed. Above 1.2 GB the window
 points it out once.
 
+## Getting around a file
+
+The bar above the editor shows the folders, the file and what the cursor is
+inside of. A folder shows it in the explorer; a symbol goes to it, and its menu
+lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
+
+## Views, tabs and folders
+
+- Split right or down on a file shows it a second time. Each view has its own
+  cursor and scroll position; edits, undo and problems are shared.
+- ⌃Tab goes to the tab used before, further back while ⌃ stays down.
+- Return renames the selected file or folder in the explorer.
+- File ▸ Open Recent, or ⌃⌘O to type the folder's name.
+- File ▸ Trim Spaces on Save removes trailing spaces and ends the file with a
+  line break. Markdown is left alone.
+
 ## Pages and scripts
 
 Right-click an HTML file and choose Preview This Page. It reloads as you save,
 and the address field also takes a dev server, such as `localhost:3000`. The toolbar's box menu runs `package.json` scripts
 in a terminal, with npm, pnpm, yarn or bun according to the lock file.
 
+Preview This also shows a Markdown file as a page. HTML written inside it is
+shown as text. Image files open as pictures.
+
 ## Editing for the web
 
 - Renaming one tag of a pair renames the other.
+- Tab expands abbreviations such as `ul.menu>li*3` in HTML and JSX.
+- With Tailwind 4 in the project, class lists complete its classes, and color
+  classes have a bar in their color.
 - Colors have a bar under them. Click it for a picker that writes hex, `rgb`,
   `hsl` or `oklch`, offers the file's other colors and picks from the screen.
 - Run ▸ Format Web Files on Save uses the project's Prettier, or downloads one.
@@ -309,3 +340,5 @@ Endpoint `GET /items/{id}` (operationId `getItem`) in the OpenAPI schema `openap
 The button beside a response adds its status and body. Only references within
 the file are followed, and file uploads aren't supported.
 
+What you type for each endpoint is remembered. Authorization is not, nor are
+values that look like passwords, tokens or keys.

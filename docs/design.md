@@ -35,7 +35,7 @@ using system components as they are and leaving things out.
 | Area | Built with | Notes |
 | --- | --- | --- |
 | Window | `NavigationSplitView` | Sidebar and content |
-| Sidebar | System sidebar | Files, Search, Problems, Imports, Review |
+| Sidebar | System sidebar | Files, Search, Outline, Problems, Imports, Review |
 | Toolbar | System toolbar | Folder and branch, Run, search, preview toggle |
 | Tabs | Custom | macOS window tabs can't mix files and shells or live in splits |
 | Editor | `NSTextView` | See [Architecture](architecture.md#editor) |
@@ -98,6 +98,10 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | New terminal tab | ⌘T |
 | Close tab / window | ⌘W / ⇧⌘W |
 | Previous / next tab | ⇧⌘[ / ⇧⌘] |
+| Recently used tab | ⌃Tab, ⌃⇧Tab back |
+| Switch to a recent folder | ⌃⌘O |
+| Rename in the explorer | Return |
+| Outline | ⌃⌘6 |
 | Go to tab 1–9 | ⌘1–9 |
 | Show or hide sidebar | ⌃⌘S |
 | Go to the terminal, or back to the file | ⌃` |

@@ -24,7 +24,10 @@ You're welcome to read the code, use it or fork it under the
   line numbers to paste into an AI assistant
 - Copies problems or a failed run, with the code they're about, to paste to Claude
 - Runs pytest on a project, a file or one test, and formats Python with Ruff
-- Previews a React component on its own, with controls for its props
+- Previews a React component on its own, with controls for its props, saved
+  sets side by side
+- Shows ESLint findings as you type, expands abbreviations, completes Tailwind
+  classes, and previews Markdown and images
 - Reads OpenAPI schemas, sends requests, and copies an endpoint for an AI assistant
 - Runs `package.json` scripts in one click, shows dev servers beside the code,
   and picks colors in CSS
@@ -33,6 +36,8 @@ You're welcome to read the code, use it or fork it under the
   type, and shows the output under the editor. No terminal needed
 - Shows the import tree of a JavaScript or TypeScript project: what a file
   imports, what uses it, routes, import circles and unused files
+- Shows the file's outline and where the cursor is, and the same file in
+  several panes
 - Moves files and folders by dragging them, updating the imports that point to them
 - Brings back your tabs and splits when you reopen a folder
 - Runs zsh in terminal tabs

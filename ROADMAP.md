@@ -40,7 +40,7 @@ web.
 - [x] ⌃⇧J join lines
 - [x] Highlight the matching bracket
 - [x] Highlight other uses of the selected word
-- [ ] Trim trailing spaces and end with a newline on save
+- [x] Trim trailing spaces and end with a newline on save
 
 ### Multiple cursors
 - [x] ⌘D select next occurrence
@@ -57,7 +57,7 @@ web.
 - [x] ⌃⌘arrows move focus between panes
 - [x] A pane closes itself with its last tab
 - [x] Terminals and Git sit in panes like any file
-- [ ] The same file in two panes
+- [x] The same file in two or more panes
 - [x] Zoom one pane to the whole window and back (⌃⌘Return)
 
 ## Next: see problems at a glance
@@ -80,12 +80,12 @@ web.
 
 - [x] Command palette (⇧⌘P), listing every menu command
 - [x] Reopen closed tab (⇧⌘T)
-- [ ] A list of recent folders
+- [x] A list of recent folders
 - [x] Restore tabs, panes and cursor after relaunch, and reopen the last folder
 - [ ] Replace in folder, with a preview
-- [ ] Breadcrumb of folder and symbol above the editor
-- [ ] Outline of the file in the sidebar
-- [ ] ⌃Tab to the most recently used tab
+- [x] Breadcrumb of folder and symbol above the editor
+- [x] Outline of the file in the sidebar
+- [x] ⌃Tab to the most recently used tab
 
 ## Python
 
@@ -110,20 +110,20 @@ web.
 - [x] React component previews with editable props
 - [x] Preview This: a page, a component or an element as written, in a tab
 - [x] See what's running and its memory, and switch parts off
-- [ ] Several saved sets of props per component, shown side by side
-- [ ] Previews of async server components
+- [x] Several saved sets of props per component, shown side by side
+- [x] Previews of async server components
 - [x] Live pages beside the code, from a dev server or an HTML file
 - [x] OpenAPI schemas: browse, send requests, copy an endpoint for an agent
-- [ ] Remember requests per endpoint between launches
+- [x] Remember requests per endpoint between launches
 - [x] Prettier on save
-- [ ] ESLint fixes on save
-- [ ] Emmet
+- [x] ESLint findings while typing, with fixes offered as suggestions
+- [x] Emmet
 - [x] Color swatches, with a picker made for code
-- [ ] Tailwind class colors and suggestions
+- [x] Tailwind class colors and suggestions
 - [x] Close HTML/JSX tags while typing
 - [x] Rename both tags together
-- [ ] Image preview tabs
-- [ ] Markdown preview
+- [x] Image preview tabs
+- [x] Markdown preview
 
 ## Understanding a big project
 
