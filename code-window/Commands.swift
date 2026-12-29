@@ -400,6 +400,9 @@ struct RunCommands: Commands {
             Button("Preview This") { model?.previewSelection() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(model?.canPreview != true)
+            Button("Show Markdown Source") { model?.toggleMarkdownSource() }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(model?.isMarkdownSelected != true)
             Button("Open API Schema…") { model?.askForAPI() }
                 .disabled(model?.folder == nil)
             Button("Show What’s Running") { model?.openRunning() }

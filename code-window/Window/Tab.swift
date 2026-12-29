@@ -63,8 +63,8 @@ enum Tab: Identifiable {
     /// The view that takes the keyboard, once there is one.
     private var keyView: NSView? {
         switch self {
-        case .file(let document): document.source?.textView
-        case .mirror(let mirror): mirror.editor.textView
+        case .file(let document): document.showsRichText ? document.richMarkdown(id).webView : document.source?.textView
+        case .mirror(let mirror): mirror.document.showsRichText ? mirror.document.richMarkdown(id).webView : mirror.editor.textView
         case .terminal(let session): session.view
         case .git, .preview, .running, .api: nil
         }
@@ -82,7 +82,18 @@ enum Tab: Identifiable {
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         switch self {
-        case .file, .mirror: (keyView as? NSTextView)?.performTextFinderAction(sender)
+        case .file, .mirror:
+            guard let document, document.showsRichText else {
+                (keyView as? NSTextView)?.performTextFinderAction(sender)
+                return
+            }
+            let rich = document.richMarkdown(id)
+            switch action {
+            case .showFindInterface, .showReplaceInterface: rich.search = rich.search ?? ""
+            case .nextMatch: rich.find()
+            case .previousMatch: rich.find(backwards: true)
+            default: break
+            }
         case .terminal(let session): session.view.performTextFinderAction(sender)
         case .git, .preview, .running, .api: break
         }

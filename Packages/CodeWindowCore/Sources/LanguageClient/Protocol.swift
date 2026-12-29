@@ -264,6 +264,16 @@ public struct Symbol: Equatable, Sendable, Identifiable {
     /// All of it, when the server says.
     public var extent: PositionRange?
 
+    public init(name: String, kind: Int, container: String? = nil, url: URL? = nil, range: PositionRange, depth: Int = 0, extent: PositionRange? = nil) {
+        self.extent = extent
+        self.name = name
+        self.kind = kind
+        self.container = container
+        self.url = url
+        self.range = range
+        self.depth = depth
+    }
+
     public var id: String { "\(url?.path ?? "") \(range.start.line):\(range.start.character) \(name)" }
 }
 

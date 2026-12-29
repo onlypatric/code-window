@@ -1,0 +1,758 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src codewindow-md: data: https:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+:root { color-scheme: light dark; --faint: rgb(128 128 128 / .14); --line: rgb(128 128 128 / .32); --size: 15px }
+body { font: var(--size)/1.65 -apple-system, system-ui; margin: 0; padding: 0 28px; }
+#doc { max-width: 740px; margin: 0 auto; padding: 28px 0 40vh; outline: none; overflow-wrap: break-word }
+p, ul, ol, pre, blockquote, table { margin: 0 0 .85em }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.3em 0 .5em; font-weight: 700 }
+h1 { font-size: 2em } h2 { font-size: 1.5em } h3 { font-size: 1.22em } h4 { font-size: 1.05em } h5, h6 { font-size: 1em; opacity: .8 }
+h1, h2 { padding-bottom: .2em; border-bottom: 1px solid var(--faint) }
+#doc > :first-child { margin-top: 0 }
+code, pre { font-family: ui-monospace, monospace; font-size: .88em; background: var(--faint); border-radius: 6px }
+code { padding: .1em .35em }
+pre { padding: 12px 14px; white-space: pre-wrap; tab-size: 4 }
+pre.raw { background: none; border: 1px dashed var(--line); opacity: .75 }
+blockquote { margin-left: 0; padding-left: 14px; border-left: 3px solid var(--line); opacity: .85 }
+ul, ol { padding-left: 1.6em } li > ul, li > ol { margin: 0 }
+li.task { list-style: none } li.task > input { margin: 0 .5em 0 -1.5em; vertical-align: -1px }
+table { border-collapse: collapse; min-width: 50% } th, td { border: 1px solid var(--line); padding: 4px 10px; text-align: left; min-width: 3em; vertical-align: top }
+th { background: var(--faint); font-weight: 600 }
+hr { border: none; border-top: 1px solid var(--line); margin: 1.6em 0 }
+img { max-width: 100% } a { color: LinkText }
+.empty::before { content: attr(data-hint); opacity: .3; pointer-events: none; float: left; width: 0; white-space: nowrap }
+#menu { position: absolute; display: none; min-width: 190px; padding: 5px; border-radius: 10px; border: 1px solid var(--line);
+  background: Canvas; box-shadow: 0 8px 28px rgb(0 0 0 / .28); font-size: 13px; user-select: none }
+#menu div { padding: 3px 9px; border-radius: 6px; display: flex; justify-content: space-between; gap: 18px }
+#menu div span { opacity: .5; font-family: ui-monospace, monospace }
+#menu div.on { background: #0a6cff; color: white }
+</style></head>
+<body><div id="doc" contenteditable="true" spellcheck="true"></div><div id="menu"></div>
+<script>
+"use strict";
+const doc = document.getElementById("doc"), menu = document.getElementById("menu");
+const post = (message) => window.webkit?.messageHandlers?.markdown?.postMessage(message);
+const escapeHTML = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// ------------------------------------------------------------ Markdown to HTML
+
+function inline(text) {
+  const kept = [];
+  const keep = (html) => "\u0001" + (kept.push(html) - 1) + "\u0002";
+  const link = (label, to) => `<a href="${/^\s*(javascript|data):/i.test(to) ? "#" : escapeHTML(to)}" data-to="${escapeHTML(to)}">${label}</a>`;
+  let s = text
+    .replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, ticks, code) => keep("<code>" + escapeHTML(code.replace(/^ (.*) $/, "$1")) + "</code>"))
+    .replace(/\\([\\`*_{}\[\]()#+\-.!|<>~])/g, (_, c) => keep(escapeHTML(c)))
+    .replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (_, alt, src, title) =>
+      keep(`<img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}"${title ? ` title="${escapeHTML(title)}"` : ""}>`))
+    .replace(/\[((?:[^\[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, label, to) => keep(link(inline(label), to)))
+    .replace(/<((?:https?|mailto):[^>\s]+)>/g, (_, to) => keep(link(escapeHTML(to), to)))
+    .replace(/(?: {2,}|\\)\n/g, () => keep("<br>"));
+  s = escapeHTML(s)
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>")
+    .replace(/(?<![\w])__(?=\S)([\s\S]*?\S)__(?![\w])/g, "<strong>$1</strong>")
+    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<s>$1</s>")
+    .replace(/\*(?=[^\s*])([\s\S]*?[^\s*])\*/g, "<em>$1</em>")
+    .replace(/(?<![\w])_(?=\S)([\s\S]*?\S)_(?![\w])/g, "<em>$1</em>");
+  return s.replace(/\u0001(\d+)\u0002/g, (_, i) => kept[i]);
+}
+
+const fenceStart = /^ {0,3}(`{3,}|~{3,})\s*([^`]*)$/;
+const headingLine = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/;
+const ruleLine = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
+const itemLine = /^(\s*)([-*+]|\d{1,9}[.)])(?:\s+(.*)|$)/;
+const delimiterRow = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const cells = (line) => line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
+const startsBlock = (line, next) => fenceStart.test(line) || headingLine.test(line) || ruleLine.test(line) || /^ {0,3}>/.test(line)
+  || /^ {0,3}([-*+]|1[.)])\s+\S/.test(line) || (line.includes("|") && next !== undefined && next.includes("|") && delimiterRow.test(next));
+
+/** Splits into blocks that each remember their own text and the blank lines after it. */
+function blocks(text) {
+  const lines = text.split("\n");
+  const found = [];
+  let i = 0, lead = "";
+  while (i < lines.length && lines[i].trim() === "") { lead += lines[i] + (i < lines.length - 1 ? "\n" : ""); i++; }
+  while (i < lines.length) {
+    const start = i, line = lines[i];
+    let html, match;
+    if (start === 0 && line === "---" && lines.indexOf("---", 1) > 0) {
+      i = lines.indexOf("---", 1) + 1;
+      html = raw(lines.slice(start, i).join("\n"));
+    } else if ((match = line.match(fenceStart))) {
+      const close = new RegExp("^ {0,3}" + match[1][0] + "{" + match[1].length + ",}\\s*$");
+      i++;
+      while (i < lines.length && !close.test(lines[i])) i++;
+      const code = lines.slice(start + 1, i).join("\n");
+      i = Math.min(i + 1, lines.length);
+      html = `<pre data-lang="${escapeHTML(match[2].trim())}" data-hint="Code">${escapeHTML(code) || "<br>"}${code.endsWith("\n") ? "\n" : ""}</pre>`;
+    } else if ((match = line.match(headingLine))) {
+      i++;
+      const n = match[1].length;
+      html = `<h${n} data-hint="Heading ${n}">${inline(match[2] ?? "") || "<br>"}</h${n}>`;
+    } else if (ruleLine.test(line)) {
+      i++;
+      html = "<hr>";
+    } else if (/^ {0,3}>/.test(line)) {
+      while (i < lines.length && lines[i].trim() !== "" && (/^ {0,3}>/.test(lines[i]) || !startsBlock(lines[i], lines[i + 1]))) i++;
+      const inside = lines.slice(start, i).map((l) => l.replace(/^ {0,3}> ?/, "")).join("\n");
+      html = "<blockquote>" + blocks(inside).blocks.map((b) => b.html).join("") + "</blockquote>";
+    } else if (line.includes("|") && lines[i + 1]?.includes("|") && delimiterRow.test(lines[i + 1])) {
+      const head = cells(line), align = cells(lines[i + 1]).map((c) => c.endsWith(":") ? (c.startsWith(":") ? "center" : "right") : c.startsWith(":") ? "left" : "");
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() !== "" && lines[i].includes("|")) rows.push(cells(lines[i++]));
+      const cell = (tag, value, c) => `<${tag}${align[c] ? ` style="text-align:${align[c]}"` : ""}>${inline((value ?? "").replace(/\\\|/g, "|")) || "<br>"}</${tag}>`;
+      html = "<table><thead><tr>" + head.map((v, c) => cell("th", v, c)).join("") + "</tr></thead><tbody>"
+        + rows.map((r) => "<tr>" + head.map((_, c) => cell("td", r[c], c)).join("") + "</tr>").join("") + "</tbody></table>";
+    } else if (itemLine.test(line)) {
+      const indent = line.match(itemLine)[1].length, ordered = /\d/.test(line.match(itemLine)[2]);
+      while (i < lines.length) {
+        const item = lines[i].match(itemLine);
+        if (item && item[1].length <= indent && /\d/.test(item[2]) !== ordered) break;
+        if (lines[i].trim() === "") {
+          const next = lines.slice(i + 1).find((l) => l.trim() !== "");
+          const nextItem = next?.match(itemLine);
+          if (next === undefined || !(/^\s{2,}/.test(next) || (nextItem && /\d/.test(nextItem[2]) === ordered))) break;
+        } else if (!item && !/^\s/.test(lines[i]) && startsBlock(lines[i], lines[i + 1])) break;
+        i++;
+      }
+      html = list(lines.slice(start, i));
+    } else if (/^ {0,3}<[A-Za-z!\/]/.test(line) || /^( {4}|\t)/.test(line) || /^ {0,3}\[[^\]]+\]:/.test(line)) {
+      // HTML, indented code and link definitions stay as written.
+      while (i < lines.length && lines[i].trim() !== "") i++;
+      html = raw(lines.slice(start, i).join("\n"));
+    } else {
+      i++;
+      let level = 0;
+      while (i < lines.length && lines[i].trim() !== "") {
+        if (/^ {0,3}(=+|-+)\s*$/.test(lines[i])) { level = lines[i].trim()[0] === "=" ? 1 : 2; i++; break; }
+        if (startsBlock(lines[i], lines[i + 1])) break;
+        i++;
+      }
+      const body = lines.slice(start, level ? i - 1 : i).map((l) => l.replace(/^\s+/, "")).join("\n");
+      html = level ? `<h${level} data-hint="Heading ${level}">${inline(body)}</h${level}>` : `<p>${inline(body)}</p>`;
+    }
+    const source = lines.slice(start, i).join("\n");
+    let gap = i < lines.length ? "\n" : "";
+    while (i < lines.length && lines[i].trim() === "") { gap += lines[i] + (i < lines.length - 1 ? "\n" : ""); i++; }
+    found.push({ source, gap, html });
+  }
+  return { lead, blocks: found };
+}
+
+const raw = (text) => `<pre class="raw">${escapeHTML(text)}</pre>`;
+
+function list(lines) {
+  const items = [];
+  const indent = lines[0].match(itemLine)[1].length, ordered = /\d/.test(lines[0].match(itemLine)[2]);
+  for (const line of lines) {
+    const match = line.match(itemLine);
+    if (match && match[1].length <= indent + 1) items.push({ width: line.length - (match[3] ?? "").length, lines: [match[3] ?? ""] });
+    else items.at(-1).lines.push(line.replace(new RegExp("^\\s{0," + items.at(-1).width + "}"), ""));
+  }
+  const html = items.map(({ lines }) => {
+    while (lines.at(-1) === "") lines.pop();
+    const task = lines[0].match(/^\[([ xX])\](?:\s+|$)/);
+    if (task) lines[0] = lines[0].slice(task[0].length);
+    let inner = blocks(lines.join("\n")).blocks.map((b) => b.html).join("") || "<br>";
+    // A single line needs no paragraph of its own.
+    inner = inner.replace(/^<p>([\s\S]*?)<\/p>(?=$|<[uo]l)/, "$1");
+    return task ? `<li class="task"><input type="checkbox"${task[1] === " " ? "" : " checked"}>${inner}</li>` : `<li>${inner}</li>`;
+  }).join("");
+  const first = parseInt(lines[0].match(itemLine)[2], 10);
+  return ordered ? `<ol${first !== 1 ? ` start="${first}"` : ""}>${html}</ol>` : `<ul>${html}</ul>`;
+}
+
+// ------------------------------------------------------------ HTML to Markdown
+
+/** Escapes only what would otherwise turn into formatting. */
+const escapeText = (s) => s.replace(/\u00a0/g, " ").replace(/\u200b/g, "")
+  .replace(/\\(?=[\\`*_\[\]#])/g, "\\\\").replace(/`/g, "\\`")
+  .replace(/\*(?=\S)|(?<=\S)\*/g, "\\*")
+  .replace(/(?<![\w\\])_(?=\S)|(?<=[^\s\\])_(?!\w)/g, "\\_");
+
+function inlineMarkdown(node) {
+  if (node.nodeType === 3) return escapeText(node.data);
+  if (node.nodeType !== 1) return "";
+  const inner = () => [...node.childNodes].map(inlineMarkdown).join("");
+  const around = (mark) => {
+    const [, before, body, after] = inner().match(/^(\s*)([\s\S]*?)(\s*)$/);
+    return body ? before + mark + body + mark + after : before + after;
+  };
+  switch (node.tagName) {
+    case "STRONG": case "B": return around("**");
+    case "EM": case "I": return around("*");
+    case "S": case "DEL": case "STRIKE": return around("~~");
+    case "CODE": {
+      const code = node.textContent.replace(/\u200b/g, "");
+      if (!code) return "";
+      const ticks = code.includes("`") ? "``" : "`";
+      return ticks + (ticks.length > 1 ? " " + code + " " : code) + ticks;
+    }
+    case "A": return "[" + inner() + "](" + (node.getAttribute("data-to") ?? node.getAttribute("href") ?? "") + ")";
+    case "IMG": {
+      const title = node.getAttribute("title");
+      return "![" + (node.getAttribute("alt") ?? "") + "](" + node.getAttribute("src") + (title ? ` "${title}"` : "") + ")";
+    }
+    case "BR": return node.nextSibling ? "\\\n" : "";
+    case "INPUT": return "";
+    default: return inner();
+  }
+}
+
+const inlineContent = (nodes) => [...nodes].map(inlineMarkdown).join("").replace(/^(\\\n)+|(\\\n)+$/g, "").trim();
+const isBlock = (node) => node.nodeType === 1 && /^(P|DIV|UL|OL|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/.test(node.tagName);
+/** Lines that would read as another kind of block get a backslash. */
+const guard = (text) => text.replace(/^(\s*)(#{1,6}\s|>|[-+]\s|-{3,}$)/gm, "$1\\$2").replace(/^(\s*\d+)([.)]\s)/gm, "$1\\$2");
+
+/** The blocks among some nodes, with loose text between them as paragraphs. */
+function blockList(nodes) {
+  const out = [];
+  let loose = [];
+  const flush = () => { const text = guard(inlineContent(loose)); if (text) out.push(text); loose = []; };
+  for (const node of nodes) {
+    if (!isBlock(node)) { loose.push(node); continue; }
+    flush();
+    const text = blockMarkdown(node);
+    if (text !== "") out.push(text);
+  }
+  flush();
+  return out;
+}
+
+function blockMarkdown(el) {
+  const tag = el.tagName;
+  if (/^H[1-6]$/.test(tag)) return "#".repeat(+tag[1]) + " " + inlineContent(el.childNodes).replace(/\\?\n/g, " ");
+  if (tag === "HR") return "---";
+  if (tag === "PRE") {
+    const code = preText(el);
+    if (el.classList.contains("raw")) return code;
+    let fence = "```";
+    while (code.includes(fence)) fence += "`";
+    return fence + (el.dataset.lang ?? "") + "\n" + code + (code ? "\n" : "") + fence;
+  }
+  if (tag === "BLOCKQUOTE") return blockList(el.childNodes).join("\n\n").split("\n").map((l) => l ? "> " + l : ">").join("\n");
+  if (tag === "TABLE") return tableMarkdown(el);
+  if (tag === "UL" || tag === "OL") {
+    let number = +(el.getAttribute("start") ?? 1);
+    return [...el.children].map((li) => {
+      if (li.tagName !== "LI") return blockMarkdown(li);
+      const box = li.querySelector(":scope > input[type=checkbox]");
+      const marker = tag === "OL" ? number++ + ". " : "- ";
+      const parts = blockList(li.childNodes);
+      const nested = parts.slice(1).some((p) => !/^([-*+]|\d+[.)])\s/.test(p));
+      const body = parts.join(nested ? "\n\n" : "\n");
+      const text = (box ? (box.checked ? "[x] " : "[ ] ") : "") + body;
+      return marker + text.split("\n").map((l, i) => i && l ? " ".repeat(marker.length) + l : l).join("\n");
+    }).join("\n");
+  }
+  // A paragraph, or a division that has blocks in it.
+  if ([...el.childNodes].some(isBlock)) return blockList(el.childNodes).join("\n\n");
+  return guard(inlineContent(el.childNodes));
+}
+
+/** Code as typed: line breaks can be newlines or elements. */
+function preText(el) {
+  let text = "";
+  const walk = (node) => {
+    if (node.nodeType === 3) text += node.data;
+    else if (node.tagName === "BR") text += node.nextSibling || node.parentNode !== el ? "\n" : "";
+    else {
+      if ((node.tagName === "DIV" || node.tagName === "P") && text && !text.endsWith("\n")) text += "\n";
+      node.childNodes.forEach(walk);
+    }
+  };
+  el.childNodes.forEach(walk);
+  return text.replace(/\u200b/g, "");
+}
+
+function tableMarkdown(table) {
+  const rows = [...table.querySelectorAll("tr")].map((tr) =>
+    [...tr.children].map((cell) => inlineContent(cell.childNodes).replace(/\\?\n/g, " ").replace(/\|/g, "\\|")));
+  if (!rows.length) return "";
+  const columns = Math.max(...rows.map((r) => r.length));
+  const widths = Array.from({ length: columns }, (_, c) => Math.max(3, ...rows.map((r) => [...(r[c] ?? "")].length)));
+  const line = (r) => "| " + widths.map((w, c) => (r[c] ?? "") + " ".repeat(w - [...(r[c] ?? "")].length)).join(" | ") + " |";
+  const aligns = [...table.querySelector("tr").children].map((cell) => cell.style.textAlign);
+  const rule = "| " + widths.map((w, c) => {
+    const a = aligns[c];
+    return a === "center" ? ":" + "-".repeat(w - 2) + ":" : a === "right" ? "-".repeat(w - 1) + ":" : a === "left" ? ":" + "-".repeat(w - 1) : "-".repeat(w);
+  }).join(" | ") + " |";
+  return [line(rows[0]), rule, ...rows.slice(1).map(line)].join("\n");
+}
+
+// ------------------------------------------------------------ The document
+
+let original = { lead: "", blocks: [] };
+
+function load(text) {
+  const scroll = window.scrollY;
+  original = blocks(text);
+  doc.innerHTML = original.blocks.map((b) => b.html).join("") || "<p><br></p>";
+  [...doc.children].forEach((el, k) => {
+    if (original.blocks[k]) { el.dataset.k = k; original.blocks[k].baseline = blockMarkdown(el); }
+  });
+  history.length = 0;
+  future.length = 0;
+  current = text;
+  tidy();
+  window.scrollTo(0, scroll);
+}
+
+/** The file's new text. Blocks that weren't touched are written as they were. */
+function markdown() {
+  const parts = [];
+  for (const node of doc.childNodes) {
+    const text = isBlock(node) ? blockMarkdown(node) : guard(inlineMarkdown(node).trim());
+    const k = node.dataset?.k === undefined ? undefined : +node.dataset.k;
+    const kept = k !== undefined && original.blocks[k]?.baseline === text;
+    if (text === "" && !kept) continue;
+    parts.push({ text: kept ? original.blocks[k].source : text, k });
+  }
+  let out = original.lead;
+  parts.forEach((part, i) => {
+    out += part.text;
+    const next = parts[i + 1], known = part.k !== undefined && original.blocks[part.k];
+    if (next) out += known && next.k === part.k + 1 ? known.gap : "\n\n";
+    else out += known && part.k === original.blocks.length - 1 ? known.gap : "\n";
+  });
+  return out;
+}
+
+let current = "";
+function changed() {
+  tidy();
+  const text = markdown();
+  if (text !== current) { current = text; post({ change: text }); }
+}
+
+/** Placeholders, and a line to type on after a block that can't be left. */
+function tidy() {
+  for (const el of doc.querySelectorAll("h1,h2,h3,h4,h5,h6,pre")) {
+    const hint = el.tagName === "PRE" ? "Code" : "Heading " + el.tagName[1];
+    if (el.dataset.hint !== hint && !el.classList.contains("raw")) el.dataset.hint = hint;
+    el.classList.toggle("empty", el.textContent.replace(/[\u200b\n]/g, "") === "");
+  }
+  const last = doc.lastElementChild;
+  if (!last || /^(PRE|TABLE|HR|BLOCKQUOTE)$/.test(last.tagName)) doc.insertAdjacentHTML("beforeend", "<p><br></p>");
+}
+
+// ------------------------------------------------------------ Undo
+
+const history = [], future = [];
+let lastSnapshot = 0;
+const path = (node) => { const p = []; while (node && node !== doc) { p.unshift([...node.parentNode.childNodes].indexOf(node)); node = node.parentNode; } return p; };
+const snapshot = () => {
+  const s = getSelection();
+  for (const box of doc.querySelectorAll("input[type=checkbox]")) box.toggleAttribute("checked", box.checked);
+  return { html: doc.innerHTML, at: s.rangeCount && doc.contains(s.anchorNode) ? [path(s.anchorNode), s.anchorOffset] : null };
+};
+/** Remembers the state before a change. Typing in one go is one step. */
+function remember(typing = false) {
+  const now = Date.now();
+  if (!typing || now - lastSnapshot > 600) { history.push(snapshot()); if (history.length > 200) history.shift(); future.length = 0; }
+  lastSnapshot = typing ? now : 0;
+}
+function restore(from, to) {
+  const state = from.pop();
+  if (!state) return;
+  to.push(snapshot());
+  doc.innerHTML = state.html;
+  if (state.at) {
+    let node = doc;
+    for (const i of state.at[0]) node = node?.childNodes[i];
+    if (node) getSelection().collapse(node, Math.min(state.at[1], node.length ?? node.childNodes.length));
+  }
+  lastSnapshot = 0;
+  changed();
+}
+
+// ------------------------------------------------------------ Editing
+
+const element = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild; };
+const caretIn = (node, atEnd = false) => {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  // In an empty block, typing goes before the line break that holds it open.
+  const holder = !node.textContent && node.lastChild?.nodeName === "BR" ? node.lastChild : null;
+  if (holder) range.setStartBefore(holder);
+  range.collapse(holder ? true : !atEnd);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+};
+const anchor = () => { const s = getSelection(); return s.rangeCount && doc.contains(s.anchorNode) ? (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode) : null; };
+const closest = (selector) => { const el = anchor()?.closest(selector); return el && doc.contains(el) && el !== doc ? el : null; };
+const block = () => closest("p,h1,h2,h3,h4,h5,h6,pre,td,th,li,blockquote,div:not(#doc)");
+function textBeforeCaret(el) {
+  const s = getSelection(), range = document.createRange();
+  range.selectNodeContents(el);
+  range.setEnd(s.anchorNode, s.anchorOffset);
+  return range.toString().replace(/\u200b/g, "");
+}
+const rename = (el, tag) => {
+  const next = document.createElement(tag);
+  while (el.firstChild) next.append(el.firstChild);
+  if (!next.firstChild) next.append(document.createElement("br"));
+  el.replaceWith(next);
+  caretIn(next, true);
+  return next;
+};
+function deleteBeforeCaret(count) {
+  const s = getSelection();
+  for (let i = 0; i < count; i++) s.modify("extend", "backward", "character");
+  s.deleteFromDocument();
+}
+
+/** Turns the block at the caret into another kind. */
+function setBlock(kind) {
+  let el = block();
+  if (!el) return;
+  remember();
+  if (el.closest("table")) return;
+  const heading = kind.match(/^h([1-6])$/);
+  if (heading || kind === "p") {
+    if (el.tagName === "PRE") {
+      const text = preText(el);
+      el = rename(el, "p");
+      el.textContent = text;
+      if (heading) rename(el, kind);
+    } else if (el.tagName === "LI") {
+      const p = element("<p></p>");
+      [...el.childNodes].filter((n) => n.tagName !== "INPUT" && !/^(UL|OL)$/.test(n.tagName)).forEach((n) => p.append(n));
+      const whole = el.closest("ul,ol");
+      el.remove();
+      whole.after(p);
+      if (!whole.children.length) whole.remove();
+      caretIn(heading ? rename(p, kind) : p, true);
+    } else rename(el, kind);
+  } else if (kind === "ul" || kind === "ol" || kind === "task") {
+    const tag = kind === "ol" ? "ol" : "ul";
+    const item = element(kind === "task" ? '<li class="task"><input type="checkbox"></li>' : "<li></li>");
+    if (el.tagName === "LI") {
+      const whole = el.parentElement;
+      const other = whole.tagName === tag.toUpperCase() ? whole : rename(whole, tag);
+      const box = el.querySelector(":scope > input");
+      if (kind === "task") { if (!box) { el.classList.add("task"); el.insertBefore(element('<input type="checkbox">'), el.firstChild); } }
+      else { box?.remove(); el.classList.remove("task"); }
+      caretIn(other.contains(el) ? el : other, true);
+    } else {
+      while (el.firstChild) item.append(el.firstChild);
+      if (!item.textContent) item.append(document.createElement("br"));
+      const wrap = document.createElement(tag);
+      wrap.append(item);
+      el.replaceWith(wrap);
+      caretIn(item, true);
+    }
+  } else if (kind === "quote") {
+    const quote = el.closest("blockquote");
+    if (quote) quote.replaceWith(...quote.childNodes);
+    else {
+      const top = [...doc.children].find((c) => c.contains(el));
+      const wrap = document.createElement("blockquote");
+      top.replaceWith(wrap);
+      wrap.append(top);
+    }
+    caretIn(el, true);
+  } else if (kind === "code") {
+    if (el.tagName === "PRE") return;
+    const pre = element('<pre data-lang=""></pre>');
+    pre.textContent = el.textContent || "";
+    if (!pre.textContent) pre.append(document.createElement("br"));
+    el.replaceWith(pre);
+    caretIn(pre, true);
+  } else if (kind === "table" || kind === "hr") {
+    const made = element(kind === "hr" ? "<hr>" :
+      "<table><thead><tr><th><br></th><th><br></th><th><br></th></tr></thead><tbody><tr><td><br></td><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td><td><br></td></tr></tbody></table>");
+    const top = [...doc.children].find((c) => c.contains(el));
+    if (!top.textContent.trim() && top.tagName === "P") top.replaceWith(made); else top.after(made);
+    if (!made.nextElementSibling) made.after(element("<p><br></p>"));
+    caretIn(kind === "hr" ? made.nextElementSibling : made.querySelector("th"));
+  }
+  changed();
+}
+
+/** Bold and friends, on the selection. */
+function format(kind) {
+  if (closest("pre")) return;
+  remember();
+  if (kind === "bold" || kind === "italic" || kind === "strikeThrough") document.execCommand(kind);
+  else {
+    const s = getSelection();
+    const inside = closest(kind === "code" ? "code" : "a");
+    if (inside) inside.replaceWith(...inside.childNodes);
+    else if (s.rangeCount) {
+      const range = s.getRangeAt(0);
+      const made = element(kind === "code" ? "<code></code>" : '<a href="" data-to=""></a>');
+      made.append(range.extractContents());
+      if (kind === "link") {
+        const to = made.textContent.match(/^https?:\S+$/) ? made.textContent : "";
+        made.setAttribute("href", to);
+        made.dataset.to = to;
+      }
+      if (!made.textContent) made.textContent = kind === "code" ? "code" : "link";
+      range.insertNode(made);
+      const all = document.createRange();
+      all.selectNodeContents(made);
+      s.removeAllRanges();
+      s.addRange(all);
+      if (kind === "link") post({ link: made.dataset.to });
+    }
+  }
+  changed();
+}
+
+/** The address of the link at the caret; empty takes the link away. */
+let linking = null;
+function setLink(to) {
+  const a = linking;
+  if (!a || !doc.contains(a)) return;
+  remember();
+  if (to) { a.setAttribute("href", to); a.dataset.to = to; } else a.replaceWith(...a.childNodes);
+  changed();
+}
+
+function tableAction(action) {
+  const cell = closest("td,th");
+  if (!cell) return;
+  remember();
+  const table = cell.closest("table"), row = cell.parentElement, column = [...row.children].indexOf(cell);
+  const rows = [...table.querySelectorAll("tr")];
+  if (action === "rowBelow") {
+    const next = element("<table><tbody><tr>" + "<td><br></td>".repeat(row.children.length) + "</tr></tbody></table>").querySelector("tr");
+    if (row.parentElement.tagName === "THEAD") (table.tBodies[0] ?? table.appendChild(document.createElement("tbody"))).prepend(next);
+    else row.after(next);
+    caretIn(next.children[column]);
+  } else if (action === "columnAfter") {
+    for (const r of rows) {
+      const next = document.createElement(r.parentElement.tagName === "THEAD" ? "th" : "td");
+      next.innerHTML = "<br>";
+      r.children[column].after(next);
+    }
+    caretIn(row.children[column + 1]);
+  } else if (action === "deleteRow" && row.parentElement.tagName !== "THEAD") {
+    const next = rows[rows.indexOf(row) + 1] ?? rows[rows.indexOf(row) - 1];
+    row.remove();
+    caretIn(next.children[column], true);
+  } else if (action === "deleteColumn") {
+    if (row.children.length === 1) { table.after(element("<p><br></p>")); caretIn(table.nextElementSibling); table.remove(); }
+    else { for (const r of rows) r.children[column].remove(); caretIn(row.children[Math.max(0, column - 1)], true); }
+  } else if (action.startsWith("align")) {
+    const value = action.slice(5).toLowerCase();
+    for (const r of rows) r.children[column].style.textAlign = value;
+  }
+  changed();
+}
+
+// ------------------------------------------------------------ The "/" menu
+
+const choices = [["Heading 1", "h1", "#"], ["Heading 2", "h2", "##"], ["Heading 3", "h3", "###"], ["Text", "p", ""], ["Bullet list", "ul", "-"],
+  ["Numbered list", "ol", "1."], ["Checklist", "task", "[]"], ["Quote", "quote", ">"], ["Code block", "code", "```"], ["Table", "table", ""], ["Divider", "hr", "---"]];
+let shown = [], chosen = 0;
+function updateMenu() {
+  const el = block();
+  const typed = el && /^(P|DIV)$/.test(el.tagName) ? el.textContent.replace(/\u200b/g, "").match(/^\/([\w ]*)$/) : null;
+  shown = typed ? choices.filter(([name]) => name.toLowerCase().includes(typed[1].toLowerCase())) : [];
+  if (!shown.length) { menu.style.display = "none"; return; }
+  chosen = Math.min(chosen, shown.length - 1);
+  menu.innerHTML = shown.map(([name, , mark], i) => `<div class="${i === chosen ? "on" : ""}" data-i="${i}">${name}<span>${mark}</span></div>`).join("");
+  const at = el.getBoundingClientRect();
+  menu.style.display = "block";
+  menu.style.left = at.left + "px";
+  menu.style.top = window.scrollY + (at.bottom + menu.offsetHeight > innerHeight && at.top > menu.offsetHeight ? at.top - menu.offsetHeight : at.bottom) + "px";
+}
+function choose(i) {
+  const el = block(), kind = shown[i][1];
+  menu.style.display = "none";
+  shown = [];
+  remember();
+  el.innerHTML = "<br>";
+  caretIn(el);
+  setBlock(kind);
+}
+menu.addEventListener("mousedown", (e) => { e.preventDefault(); const i = e.target.closest("[data-i]")?.dataset.i; if (i !== undefined) choose(+i); });
+
+// ------------------------------------------------------------ Shortcuts while typing
+
+/** Markdown typed at the start of a line becomes what it means. */
+function startRules(e) {
+  const el = block();
+  if (!el || !getSelection().isCollapsed || el.closest("table") || el.tagName === "PRE") return false;
+  const before = textBeforeCaret(el), heading = el.tagName.match(/^H([1-6])$/);
+  if (e.data === "#") {
+    // Each one more goes a level down, right away.
+    if (before === "" && /^(P|DIV)$/.test(el.tagName) && el.textContent.replace(/\u200b/g, "") === "") { setBlock("h1"); return true; }
+    if (heading && before === "" && el.textContent.replace(/\u200b/g, "") === "") { if (+heading[1] < 6) setBlock("h" + (+heading[1] + 1)); return true; }
+  }
+  if (e.data !== " ") return false;
+  if (heading && before === "") return true;
+  const kind = /^(P|DIV)$/.test(el.tagName) ? (/^[-*+]$/.test(before) ? "ul" : /^\d+[.)]$/.test(before) ? "ol" : before === ">" ? "quote" : /^\[ ?\]$/.test(before) ? "task" : null)
+    : el.tagName === "LI" && /^\[ ?\]$/.test(before) ? "task" : null;
+  if (!kind) return false;
+  remember();
+  deleteBeforeCaret(before.length);
+  if (!el.textContent) el.innerHTML = "<br>";
+  setBlock(kind);
+  return true;
+}
+
+/** `**bold**`, `*italic*`, `~~gone~~` and `` `code` `` take shape when closed. */
+function inlineRules() {
+  const s = getSelection();
+  if (!s.isCollapsed || s.anchorNode?.nodeType !== 3 || closest("pre,code")) return;
+  const node = s.anchorNode, before = node.data.slice(0, s.anchorOffset);
+  for (const [pattern, tag] of [[/`([^`]+)`$/, "code"], [/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, "strong"], [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, "s"], [/(?<![*\w])\*([^*\s](?:[^*]*[^*\s])?)\*$/, "em"]]) {
+    const match = before.match(pattern);
+    if (!match) continue;
+    remember();
+    const range = document.createRange();
+    range.setStart(node, match.index);
+    range.setEnd(node, s.anchorOffset);
+    range.deleteContents();
+    const made = document.createElement(tag);
+    made.textContent = match[1];
+    range.insertNode(made);
+    // A character to stand on, so typing goes on outside.
+    const after = document.createTextNode("\u200b");
+    made.after(after);
+    s.collapse(after, 1);
+    return;
+  }
+}
+
+doc.addEventListener("beforeinput", (e) => {
+  if (e.inputType === "historyUndo" || e.inputType === "historyRedo") { e.preventDefault(); e.inputType === "historyUndo" ? restore(history, future) : restore(future, history); return; }
+  if (e.inputType === "insertText" && startRules(e)) { e.preventDefault(); return; }
+  remember(e.inputType === "insertText" || e.inputType.startsWith("delete"));
+});
+doc.addEventListener("input", (e) => {
+  if (e.inputType === "insertText" && "`*~".includes(e.data)) inlineRules();
+  updateMenu();
+  changed();
+});
+
+doc.addEventListener("keydown", (e) => {
+  const command = e.metaKey && !e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
+  if (command) {
+    const act = { b: () => format("bold"), i: () => format("italic"), e: () => format("code"), k: () => format("link"),
+      z: () => e.shiftKey ? restore(future, history) : restore(history, future) }[key];
+    if (act) { e.preventDefault(); act(); }
+    else if (/^[0-6]$/.test(key) && e.shiftKey === false && e.altKey === false) return;
+    if (e.key !== "Enter") return;
+  }
+  if (shown.length) {
+    if (key === "arrowdown" || key === "arrowup") { e.preventDefault(); chosen = (chosen + (key === "arrowdown" ? 1 : shown.length - 1)) % shown.length; updateMenu(); return; }
+    if (key === "enter" || key === "tab") { e.preventDefault(); choose(chosen); return; }
+    if (key === "escape") { e.preventDefault(); menu.style.display = "none"; shown = []; return; }
+  }
+  const el = block();
+  if (!el) return;
+  const cell = closest("td,th");
+  if (e.key === "Tab") {
+    e.preventDefault();
+    if (cell) {
+      const all = [...cell.closest("table").querySelectorAll("th,td")], next = all.indexOf(cell) + (e.shiftKey ? -1 : 1);
+      if (next >= all.length) { caretIn(all[all.length - cell.parentElement.children.length]); tableAction("rowBelow"); }
+      else if (next >= 0) caretIn(all[next], true);
+    } else if (el.closest("li")) {
+      const li = el.closest("li"), whole = li.parentElement;
+      remember();
+      const at = [getSelection().anchorNode, getSelection().anchorOffset];
+      if (!e.shiftKey && li.previousElementSibling) {
+        let inner = li.previousElementSibling.querySelector(":scope > ul, :scope > ol");
+        if (!inner) inner = li.previousElementSibling.appendChild(document.createElement(whole.tagName));
+        inner.append(li);
+      } else if (e.shiftKey && whole.parentElement.tagName === "LI") {
+        whole.parentElement.after(li);
+        if (!whole.children.length) whole.remove();
+      }
+      getSelection().collapse(...at);
+      changed();
+    } else if (el.tagName === "PRE") { document.execCommand("insertText", false, "    "); }
+    return;
+  }
+  if (e.key === "Enter") {
+    if (cell) {
+      e.preventDefault();
+      const row = cell.parentElement, rows = [...row.closest("table").querySelectorAll("tr")], column = [...row.children].indexOf(cell);
+      const next = rows[rows.indexOf(row) + 1];
+      if (next) caretIn(next.children[column], true); else tableAction("rowBelow");
+    } else if (el.tagName === "PRE") {
+      e.preventDefault();
+      if (e.metaKey || e.shiftKey) { remember(); const p = element("<p><br></p>"); el.after(p); caretIn(p); changed(); }
+      else { remember(); document.execCommand("insertLineBreak"); changed(); }
+    } else {
+      const text = el.textContent.replace(/\u200b/g, "");
+      const fence = text.match(/^```([\w+-]*)$/);
+      if (fence && /^(P|DIV)$/.test(el.tagName)) { e.preventDefault(); remember(); el.innerHTML = "<br>"; caretIn(el); setBlock("code"); block().dataset.lang = fence[1]; changed(); }
+      else if (text === "---" && /^(P|DIV)$/.test(el.tagName)) { e.preventDefault(); remember(); el.innerHTML = "<br>"; caretIn(el); setBlock("hr"); }
+      else if (/^H[1-6]$/.test(el.tagName) && !e.shiftKey) {
+        // What follows a heading is ordinary text.
+        e.preventDefault();
+        remember();
+        const s = getSelection(), rest = document.createRange();
+        rest.selectNodeContents(el);
+        rest.setStart(s.anchorNode, s.anchorOffset);
+        const p = document.createElement("p");
+        p.append(rest.extractContents());
+        if (!p.textContent) p.innerHTML = "<br>";
+        if (!el.textContent) el.innerHTML = "<br>";
+        el.after(p);
+        caretIn(p);
+        changed();
+      }
+    }
+    return;
+  }
+  if (e.key === "Backspace" && getSelection().isCollapsed && textBeforeCaret(el) === "") {
+    if (/^H[1-6]$/.test(el.tagName) || (el.tagName === "PRE" && !el.textContent.trim())) { e.preventDefault(); setBlock("p"); }
+    else if (cell) e.preventDefault();
+  }
+});
+
+doc.addEventListener("paste", (e) => {
+  e.preventDefault();
+  const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+  if (!text) return;
+  remember();
+  if (closest("pre") || closest("td,th") || !text.includes("\n")) document.execCommand("insertText", false, closest("td,th") ? text.replace(/\n+/g, " ") : text);
+  else {
+    // Several lines of Markdown arrive as the blocks they describe.
+    const top = [...doc.children].find((c) => c.contains(anchor())) ?? doc.lastElementChild;
+    const made = blocks(text).blocks.map((b) => element(b.html));
+    top.after(...made);
+    if (top.tagName === "P" && !top.textContent) top.remove();
+    caretIn(made.at(-1), true);
+  }
+  changed();
+});
+doc.addEventListener("drop", (e) => e.preventDefault());
+doc.addEventListener("change", (e) => { if (e.target.type === "checkbox") { e.target.toggleAttribute("checked", e.target.checked); changed(); } });
+doc.addEventListener("click", (e) => {
+  const a = e.target.closest("a");
+  if (a && e.metaKey) { e.preventDefault(); post({ open: a.dataset.to ?? a.getAttribute("href") }); }
+});
+
+let inTable = false;
+document.addEventListener("selectionchange", () => {
+  const a = closest("a");
+  if (a) linking = a;
+  const now = !!closest("td,th");
+  if (now !== inTable) { inTable = now; post({ table: now }); }
+});
+
+/** Scrolls to the block that holds a line of the file, counted from 0. */
+function reveal(line) {
+  let at = (original.lead.match(/\n/g) ?? []).length;
+  for (let k = 0; k < original.blocks.length; k++) {
+    const b = original.blocks[k];
+    at += (b.source + b.gap).split("\n").length - 1;
+    if (line < at) return doc.querySelector(`[data-k="${k}"]`)?.scrollIntoView({ block: "start" });
+  }
+}
+
+window.editor = { load, markdown, format, setBlock, setLink, tableAction, reveal,
+  undo: () => restore(history, future), redo: () => restore(future, history), focus: () => doc.focus() };
+document.execCommand("defaultParagraphSeparator", false, "p");
+post({ ready: true });
+</script></body></html>

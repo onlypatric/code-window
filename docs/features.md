@@ -310,8 +310,26 @@ Right-click an HTML file and choose Preview This Page. It reloads as you save,
 and the address field also takes a dev server, such as `localhost:3000`. The toolbar's box menu runs `package.json` scripts
 in a terminal, with npm, pnpm, yarn or bun according to the lock file.
 
-Preview This also shows a Markdown file as a page. HTML written inside it is
-shown as text. Image files open as pictures.
+Image files open as pictures.
+
+## Markdown
+
+A `.md` file opens as a finished document you can read and type in. ⇧⌘M, or the
+button at the end of the bar, switches to the source and back.
+
+- At the start of a line: `#` makes a heading, one level down for each more;
+  `-`, `1.`, `[]` and `>` with a space make lists, checklists and quotes;
+  three backticks or `---` with Return make a code block or a divider.
+- `/` on an empty line lists what can be inserted, tables included.
+- `**bold**`, `*italic*`, `~~struck~~` and `` `code` `` take shape when closed.
+- The bar has the same actions, and ⌘B, ⌘I, ⌘E and ⌘K format the selection.
+- In a table, Tab moves between cells and adds rows. The Table menu adds,
+  removes and aligns rows and columns.
+- ⌘-click follows a link. ⌘F finds.
+
+The file stays plain Markdown. Blocks you don't edit are saved exactly as they
+were; an edited block is written in a standard form. HTML, front matter and link
+definitions are shown as written. HTML inside the file is never run.
 
 ## Editing for the web
 

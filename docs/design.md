@@ -102,6 +102,7 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Switch to a recent folder | ⌃⌘O |
 | Rename in the explorer | Return |
 | Outline | ⌃⌘6 |
+| Markdown source or document | ⇧⌘M |
 | Go to tab 1–9 | ⌘1–9 |
 | Show or hide sidebar | ⌃⌘S |
 | Go to the terminal, or back to the file | ⌃` |

@@ -99,7 +99,11 @@ private struct PaneView: View {
         case .mirror(let mirror):
             VStack(spacing: 0) {
                 Breadcrumb(window: model, document: mirror.document)
-                TabContent(view: mirror.editor.view) { [weak model, id = mirror.id] in model?.tabDidAppear(id) }
+                if mirror.document.showsRichText {
+                    RichMarkdownView(model: model, document: mirror.document, rich: mirror.document.richMarkdown(mirror.id), id: mirror.id)
+                } else {
+                    TabContent(view: mirror.editor.view) { [weak model, id = mirror.id] in model?.tabDidAppear(id) }
+                }
             }
             .id(mirror.id)
         case .terminal(let session):
@@ -193,7 +197,12 @@ private struct DocumentView: View {
                     Breadcrumb(window: model, document: document)
                         .task(id: document.changeCount) { await model.lint(document) }
                         .task { await model.loadTailwind(for: document) }
-                    TabContent(view: (document.source ?? editor).view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
+                    if document.showsRichText {
+                        RichMarkdownView(model: model, document: document, rich: document.richMarkdown(document.id), id: document.id)
+                            .id(document.id)
+                    } else {
+                        TabContent(view: (document.source ?? editor).view) { [weak model, id = document.id] in model?.tabDidAppear(id) }
+                    }
                 }
             }
         case .unsupported where UTType(filenameExtension: document.url.pathExtension)?.conforms(to: .image) == true:

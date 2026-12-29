@@ -105,6 +105,23 @@ final class Document: Identifiable {
     var editor: CodeEditor? { focused ?? source }
     var editors: [CodeEditor] { source.map { [$0] + mirrors } ?? [] }
 
+    /// Markdown shows as a finished document unless its source is asked for.
+    var showsSource = false
+    var showsRichText: Bool { language == .markdown && !showsSource && state == .ready }
+    /// One page for each tab that shows the file.
+    @ObservationIgnored private var rich: [UUID: RichMarkdown] = [:]
+
+    func richMarkdown(_ id: UUID) -> RichMarkdown {
+        if let existing = rich[id] { return existing }
+        let made = RichMarkdown(document: self)
+        rich[id] = made
+        return made
+    }
+
+    func closeRichMarkdown(_ id: UUID) {
+        rich.removeValue(forKey: id)?.close()
+    }
+
     func focus(_ editor: CodeEditor) {
         focused = editor
     }
@@ -152,6 +169,13 @@ final class Document: Identifiable {
     /// Selects some text and scrolls to it, now or once the file is read.
     func show(_ place: Place) {
         guard let editor else { return placeToShow = place }
+        if showsRichText {
+            let line = switch place {
+            case .range(let range): editor.lines.line(at: range.location)
+            case .lines(let lines): lines.start.line
+            }
+            for page in rich.values { page.reveal(line: line) }
+        }
         switch place {
         case .range(let range): editor.show(range)
         case .lines(let lines): editor.show(editor.range(lines))

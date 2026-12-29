@@ -222,8 +222,10 @@ private struct CursorPosition: View {
     var body: some View {
         HStack(spacing: 10) {
             ToolStatus(document: document)
-            Text("Line \(document.cursor.line), Column \(document.cursor.column)")
-                .monospacedDigit()
+            if !document.showsRichText {
+                Text("Line \(document.cursor.line), Column \(document.cursor.column)")
+                    .monospacedDigit()
+            }
             if let language = document.language { Text(verbatim: language.displayName) }
         }
         .font(.caption)

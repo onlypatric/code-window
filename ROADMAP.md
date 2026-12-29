@@ -123,7 +123,7 @@ web.
 - [x] Close HTML/JSX tags while typing
 - [x] Rename both tags together
 - [x] Image preview tabs
-- [x] Markdown preview
+- [x] Markdown read and edited as a finished document
 
 ## Understanding a big project
 

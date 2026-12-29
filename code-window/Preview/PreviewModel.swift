@@ -132,8 +132,7 @@ final class PreviewModel: NSObject, Identifiable {
     /// file while the last build failed.
     func filesDidChange(_ paths: [String]) {
         guard file != nil else {
-            if Self.isMarkdown(address) { load(address) }
-            else if webView.url?.scheme == "file" { webView.reload() }
+            if webView.url?.scheme == "file" { webView.reload() }
             return
         }
         guard !errors.isEmpty || paths.contains(where: { inputs.contains($0) }) else { return }
@@ -317,27 +316,12 @@ final class PreviewModel: NSObject, Identifiable {
         guard !text.isEmpty else { return }
         address = text
         target.kind = .page(text)
-        if text.hasPrefix("/"), Self.isMarkdown(text) {
-            showMarkdown(URL(filePath: text, directoryHint: .notDirectory))
-        } else if text.hasPrefix("/") {
+        if text.hasPrefix("/") {
             let url = URL(filePath: text)
             webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         } else if let url = URL(string: text.contains("://") ? text : "http://" + text) {
             webView.load(URLRequest(url: url))
         }
-    }
-
-    static func isMarkdown(_ path: String) -> Bool {
-        ["md", "markdown"].contains((path as NSString).pathExtension.lowercased())
-    }
-
-    private func showMarkdown(_ file: URL) {
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else { return }
-        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
-        try? Data(Markdown.page(text).utf8).write(to: out.appending(path: "index.html", directoryHint: .notDirectory))
-        // Pictures beside the file are found by their relative paths.
-        files.folders = [out, file.deletingLastPathComponent()]
-        webView.load(URLRequest(url: URL(string: "\(PreviewFiles.scheme)://app/index.html")!))
     }
 
     func close() {

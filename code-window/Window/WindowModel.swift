@@ -491,6 +491,44 @@ final class WindowModel {
     /// Follows the folder's repository, once the folder is trusted.
     private(set) var git: GitModel?
 
+    // MARK: Markdown
+
+    var isMarkdownSelected: Bool { selectedDocument?.language == .markdown && selectedDocument?.state == .ready }
+
+    /// Between the finished document and its Markdown.
+    func toggleMarkdownSource() {
+        guard isMarkdownSelected, let document = selectedDocument else { return NSSound.beep() }
+        document.showsSource.toggle()
+        // Once the other view is on screen.
+        Task { selected.map(activate) }
+    }
+
+    /// The headings, which stand in for symbols.
+    private func headings(of document: Document) -> [Symbol] {
+        var found: [Symbol] = []
+        var levels: [Int] = []
+        var fenced = false
+        let lines = (document.source?.text ?? "").split(separator: "\n", omittingEmptySubsequences: false)
+        for (number, line) in lines.enumerated() {
+            if line.hasPrefix("```") || line.hasPrefix("~~~") { fenced.toggle() }
+            let marks = line.prefix { $0 == "#" }.count
+            guard !fenced, (1...6).contains(marks), line.dropFirst(marks).first == " " else { continue }
+            levels.removeAll { $0 >= marks }
+            let name = line.dropFirst(marks).trimmingCharacters(in: CharacterSet(charactersIn: " #\r*`"))
+            let start = Position(line: number, character: 0)
+            // A section runs to the next heading as high as this one.
+            let end = lines[(number + 1)...].firstIndex { next in
+                let other = next.prefix { $0 == "#" }.count
+                return (1...marks).contains(other) && next.dropFirst(other).first == " "
+            } ?? lines.count
+            var symbol = Symbol(name: name, kind: 15, range: PositionRange(start: start, end: start), depth: levels.count)
+            symbol.extent = PositionRange(start: start, end: Position(line: end - 1, character: 0))
+            found.append(symbol)
+            levels.append(marks)
+        }
+        return found
+    }
+
     // MARK: Outline
 
     /// Shows a file or folder of the project in the explorer.
@@ -511,6 +549,7 @@ final class WindowModel {
 
     /// Reads a file's symbols, waiting a little for a server that's starting.
     func loadSymbols(of document: Document) async {
+        if document.language == .markdown { return document.symbols = headings(of: document) }
         for attempt in 0..<8 {
             try? await Task.sleep(for: .milliseconds(attempt == 0 ? 250 : 1000))
             if Task.isCancelled { return }
@@ -562,7 +601,7 @@ final class WindowModel {
 
     var canPreview: Bool {
         guard let document = selectedDocument, document.state == .ready else { return false }
-        return document.url.pathExtension.lowercased() == "html" || PreviewModel.isMarkdown(document.url.path) || PreviewModel.canPreview(document.url) || isSchema(document)
+        return document.url.pathExtension.lowercased() == "html" || PreviewModel.canPreview(document.url) || isSchema(document)
     }
 
     func isSchema(_ document: Document) -> Bool {
@@ -611,11 +650,6 @@ final class WindowModel {
         if isSchema(document) {
             if document.isDirty { _ = save(document) }
             return openAPI(document.url.plainPath)
-        }
-        // So does Markdown, whose own HTML is shown as text.
-        if PreviewModel.isMarkdown(document.url.path) {
-            if document.isDirty { _ = save(document) }
-            return preview(PreviewTarget(kind: .page(document.url.plainPath)), beside: source)
         }
         // Building runs the project's own code.
         whenTrusted { [self] in
@@ -1127,6 +1161,7 @@ final class WindowModel {
         tab.terminal?.terminate()
         if case .preview(let model) = tab { model.close() }
         if case .api(let model) = tab { model.close() }
+        tab.document?.closeRichMarkdown(tab.id)
         if case .mirror(let mirror) = tab {
             mirror.document.removeMirror(mirror.editor)
         } else if case .file(let document) = tab {
