@@ -16,6 +16,8 @@ final class CodeTextView: NSTextView {
     var isPlacingCursors = false
     /// Whether Command-D looks for whole names, as after starting from one.
     var matchesWholeWords = false
+    /// Columns a tab takes.
+    var tabWidth = 4
 
     // A click or a command that moves the selection leaves just that one.
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
@@ -38,10 +40,10 @@ final class CodeTextView: NSTextView {
         super.didChangeText()
     }
 
-    static func attributes(font: NSFont) -> [NSAttributedString.Key: Any] {
+    static func attributes(font: NSFont, tabWidth: Int = 4) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.tabStops = []
-        paragraph.defaultTabInterval = 4 * (" " as NSString).size(withAttributes: [.font: font]).width
+        paragraph.defaultTabInterval = CGFloat(tabWidth) * (" " as NSString).size(withAttributes: [.font: font]).width
         return [.font: font, .foregroundColor: SyntaxTheme.text, .paragraphStyle: paragraph]
     }
 
@@ -88,11 +90,13 @@ final class CodeTextView: NSTextView {
             SyntaxTheme.currentLine.setFill()
             NSRect(x: rect.minX, y: line.minY, width: rect.width, height: line.height).intersection(rect).fill()
         }
+        drawIndentGuides()
         drawMatches()
         drawColors()
         drawCursors()
         drawProblems(in: rect)
         drawProblemMessages()
+        drawBlame()
         if let linkRange {
             NSColor.linkColor.setFill()
             for frame in frames(of: linkRange) { NSRect(x: frame.minX, y: frame.maxY - 1.5, width: frame.width, height: 1).fill() }
@@ -465,7 +469,7 @@ final class CodeTextView: NSTextView {
     }
 
     override func insertTab(_ sender: Any?) {
-        if expandAbbreviation() { return }
+        if editor?.expandSnippet() == true || expandAbbreviation() { return }
         _ = perform(rules.indent(in: contents, selection: selectedRange()))
     }
 
@@ -499,7 +503,11 @@ final class CodeTextView: NSTextView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if !hasMarkedText(), let command = LineCommand(event) { run(command) } else { super.keyDown(with: event) }
+        // A menu doesn't get an Option key alone while text is being typed.
+        if !hasMarkedText(), event.modifierFlags.intersection([.command, .option, .control, .shift]) == .option,
+           event.charactersIgnoringModifiers == "z", KeyBindings.shared.custom["Wrap Lines"] == nil {
+            editor?.document?.window?.toggle(\.wrap)
+        } else if !hasMarkedText(), let command = LineCommand(event) { run(command) } else { super.keyDown(with: event) }
     }
 
     func run(_ command: LineCommand) {

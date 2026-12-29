@@ -1,8 +1,8 @@
 import Foundation
 
 /// How a project wants its files edited. Every setting is optional, so layers
-/// can be put on top of each other: what you set, then `.editorconfig`, then
-/// the project's `.codewindow/settings.json`.
+/// can be put on top of each other: what you set, then the project's
+/// `.codewindow/settings.json`, then `.editorconfig`.
 public struct Preferences: Codable, Equatable, Sendable {
     public var tabWidth: Int?
     public var insertSpaces: Bool?

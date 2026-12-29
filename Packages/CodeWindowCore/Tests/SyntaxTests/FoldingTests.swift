@@ -5,13 +5,16 @@ import Testing
 struct FoldingTests {
     let indents = "class A:\n    def f(self):\n        x\n\n        y\n\n    z\ntop".split(separator: "\n", omittingEmptySubsequences: false).map { Folding.indent(of: $0) }
 
+    private func end(_ line: Int) -> Int? { Folding.end(of: line, count: indents.count) { indents[$0] } }
+    private func around(_ line: Int) -> [Int] { Folding.enclosing(line, count: indents.count) { indents[$0] } }
+
     @Test func findsBlocksAndWhatsAround() {
-        #expect(Folding.end(of: 0, indents: indents) == 6)
-        #expect(Folding.end(of: 1, indents: indents) == 4)
-        #expect(Folding.end(of: 2, indents: indents) == nil)
-        #expect(Folding.enclosing(4, indents: indents) == [0, 1])
-        #expect(Folding.enclosing(3, indents: indents) == [0, 1])
-        #expect(Folding.enclosing(7, indents: indents) == [])
+        #expect(end(0) == 6)
+        #expect(end(1) == 4)
+        #expect(end(2) == nil)
+        #expect(around(4) == [0, 1])
+        #expect(around(3) == [0, 1])
+        #expect(around(7) == [])
     }
 
     @Test func splitsChangesIntoBlocks() {

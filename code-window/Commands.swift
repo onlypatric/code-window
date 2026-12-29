@@ -79,8 +79,8 @@ struct FileCommands: Commands {
             .disabled(model?.selectedDocument?.isDirty != true)
 
             Toggle("Trim Spaces on Save", isOn: Binding {
-                WindowModel.trimsOnSave
-            } set: { WindowModel.trimsOnSave = $0 })
+                EditorSettings.shared.user.trimOnSave ?? true
+            } set: { EditorSettings.shared.user.trimOnSave = $0 })
 
             Button("Save All") { model?.saveAll() }
                 .keyboardShortcut("s", modifiers: [.command, .option])
@@ -228,6 +228,40 @@ struct ViewCommands: Commands {
         }
 
         CommandGroup(after: .sidebar) {
+            Toggle("Wrap Lines", isOn: Binding { model?.preferences.wrap == true } set: { _ in model?.toggle(\.wrap) })
+                .keyboardShortcut("z", modifiers: .option)
+                .disabled(model == nil)
+            Toggle("Sticky Scroll", isOn: Binding { model?.preferences.stickyScroll == true } set: { _ in model?.toggle(\.stickyScroll) })
+                .disabled(model == nil)
+            Toggle("Indent Guides", isOn: Binding { model?.preferences.indentGuides == true } set: { _ in model?.toggle(\.indentGuides) })
+                .disabled(model == nil)
+            Toggle("Blame", isOn: Binding { model?.preferences.blame == true } set: { _ in model?.toggle(\.blame) })
+                .disabled(model == nil)
+            Toggle("Hidden Files", isOn: Binding { model?.preferences.showHidden == true } set: { _ in model?.toggle(\.showHidden) })
+                .keyboardShortcut(".", modifiers: [.command, .shift])
+                .disabled(model == nil)
+
+            Menu("Folding") {
+                Button("Fold") { model?.selectedDocument?.editor?.fold(true) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                Button("Unfold") { model?.selectedDocument?.editor?.fold(false) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                Button("Fold All") { model?.selectedDocument?.editor?.foldAll(true) }
+                    .keyboardShortcut(.leftArrow, modifiers: [.command, .option, .shift])
+                Button("Unfold All") { model?.selectedDocument?.editor?.foldAll(false) }
+                    .keyboardShortcut(.rightArrow, modifiers: [.command, .option, .shift])
+            }
+            .disabled(model?.selectedDocument == nil)
+
+            Menu("Settings Files") {
+                Button("Project Settings") { model?.openSettingsFile("settings.json", ofProject: true) }
+                Button("Project Snippets") { model?.openSettingsFile("snippets.json", ofProject: true) }
+                Button("My Snippets") { model?.openSettingsFile("snippets.json", ofProject: false) }
+            }
+            .disabled(model?.folder == nil)
+
+            Divider()
+
             Button("Command Palette…") { model?.showCommandPalette() }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(model == nil)
@@ -381,11 +415,11 @@ struct RunCommands: Commands {
             }
             .disabled(model?.folder == nil)
             Toggle("Format Python on Save", isOn: Binding {
-                WindowModel.formatsPythonOnSave
-            } set: { WindowModel.formatsPythonOnSave = $0 })
+                EditorSettings.shared.user.formatPythonOnSave ?? false
+            } set: { EditorSettings.shared.user.formatPythonOnSave = $0 })
             Divider()
             Toggle("Format Web Files on Save", isOn: Binding {
-                WindowModel.formatsWebOnSave
+                EditorSettings.shared.user.formatWebOnSave ?? false
             } set: { model?.setFormatsWebOnSave($0) })
             Menu("Package Scripts") {
                 ForEach(model?.packageScripts ?? []) { package in

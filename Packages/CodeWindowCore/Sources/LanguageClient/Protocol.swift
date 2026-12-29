@@ -113,7 +113,9 @@ public struct CompletionItem: Decodable, Equatable, Sendable {
     }
 
     /// A completion that doesn't come from a server.
-    public init(label: String, kind: Int, detail: String? = nil) {
+    public init(label: String, kind: Int, detail: String? = nil, snippet: String? = nil) {
+        insertText = snippet
+        insertTextFormat = snippet == nil ? nil : 2
         self.label = label
         self.kind = kind
         self.detail = detail

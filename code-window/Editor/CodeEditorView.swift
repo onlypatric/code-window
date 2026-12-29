@@ -6,6 +6,8 @@ final class CodeEditorView: NSView {
     let scrollView = NSScrollView()
     let gutter = GutterView()
     let overview = OverviewView()
+    let sticky = StickyView()
+    var wraps = false { didSet { if wraps != oldValue { needsLayout = true } } }
     var onScroll: (() -> Void)?
     var onLayout: (() -> Void)?
 
@@ -30,6 +32,8 @@ final class CodeEditorView: NSView {
         addSubview(scrollView)
         // Above the text, beside the scroll bar.
         addSubview(overview)
+        sticky.isHidden = true
+        addSubview(sticky)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(didScroll), name: NSView.boundsDidChangeNotification,
@@ -71,12 +75,16 @@ final class CodeEditorView: NSView {
 
         let visible = scrollView.contentSize
         let character = (" " as NSString).size(withAttributes: [.font: EditorSettings.shared.font]).width
-        let width = max(visible.width, ceil(CGFloat(columns) * character))
+        let width = wraps ? visible.width : max(visible.width, ceil(CGFloat(columns) * character))
+        scrollView.hasHorizontalScroller = !wraps
         textView.minSize = NSSize(width: 0, height: visible.height)
         if textView.frame.width != width || textView.frame.height < visible.height {
             textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, visible.height)))
         }
         overview.frame = NSRect(x: bounds.width - OverviewView.width, y: 0, width: OverviewView.width, height: bounds.height)
+        sticky.gutterWidth = gutterWidth
+        sticky.frame.size.width = bounds.width - OverviewView.width - 10
+        sticky.update()
         onLayout?()
     }
 
@@ -116,7 +124,7 @@ final class OverviewView: NSView {
 
 /// Draws the numbers of the visible lines.
 final class GutterView: NSView {
-    static let padding: CGFloat = 10
+    static let padding: CGFloat = 14
     weak var editor: CodeEditor?
 
     static var font: NSFont {
@@ -134,6 +142,24 @@ final class GutterView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("Not used") }
+
+    /// A change bar shows what was there; beside a block, the arrow folds it.
+    override func mouseDown(with event: NSEvent) {
+        guard let editor, let manager = editor.textView.textLayoutManager else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        let textView = editor.textView
+        let inText = textView.convert(point, from: self)
+        guard let fragment = manager.textLayoutFragment(for: NSPoint(x: 0, y: inText.y - textView.textContainerOrigin.y)) else { return }
+        let line = editor.lines.line(at: manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location))
+        let changes = editor.document?.changes ?? LineChanges()
+        let isChanged = changes.lines[line] != nil || changes.removedBefore.contains(line) || changes.removedBefore.contains(line + 1)
+        let canFold = editor.isFolded(line: line) || editor.foldEnd(ofLine: line) != nil
+        if canFold, point.x > bounds.width - Self.padding, !isChanged || point.x < bounds.width - 5 {
+            editor.toggleFold(line: line)
+        } else if isChanged {
+            editor.showChange(atLine: line, from: NSRect(x: 0, y: point.y - 2, width: bounds.width, height: 4), in: self)
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         SyntaxTheme.background.setFill()
@@ -163,6 +189,12 @@ final class GutterView: NSView {
             let y = convert(NSPoint(x: 0, y: frame.midY + textView.textContainerOrigin.y), from: textView).y
             number.draw(at: NSPoint(x: bounds.width - Self.padding - size.width, y: y - size.height / 2),
                         withAttributes: attributes)
+            if editor.isFolded(line: line) || editor.foldEnd(ofLine: line) != nil {
+                let mark = (editor.isFolded(line: line) ? "›" : "⌄") as NSString
+                mark.draw(at: NSPoint(x: bounds.width - 12, y: y - size.height / 2 - (editor.isFolded(line: line) ? 1 : 4)), withAttributes: [
+                    .font: Self.font, .foregroundColor: editor.isFolded(line: line) ? NSColor.labelColor : .quaternaryLabelColor,
+                ])
+            }
             // A bar beside each changed line, and a wedge where lines are gone.
             let top = convert(NSPoint(x: 0, y: frame.minY + textView.textContainerOrigin.y), from: textView).y
             if let kind = changes.lines[line] {

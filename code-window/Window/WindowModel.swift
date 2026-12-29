@@ -177,12 +177,14 @@ final class WindowModel {
 
         UserDefaults.standard.set(folder.plainPath, forKey: "lastFolder")
         RecentFolders.add(folder)
+        loadProjectFiles()
         if tabs.isEmpty { restoreSession() }
 
         // Listen first, so no change is missed while reading.
         let changes = FolderWatcher.changes(in: folder)
         root.isExpanded = true
         for await change in changes {
+            if change.files.keys.contains(where: { $0.contains("/.codewindow/") || $0.hasSuffix("/.editorconfig") }) { loadProjectFiles() }
             await root.refresh(after: change)
             git?.refresh()
             search.filesDidChange()
@@ -196,6 +198,107 @@ final class WindowModel {
                 await document.refreshFromDisk()
             }
         }
+    }
+
+    // MARK: Settings
+
+    /// What the project's `.codewindow` folder says.
+    private(set) var projectPreferences = Preferences()
+    /// Switched in the menu for this window, over what the project says.
+    private var sessionPreferences = Preferences()
+    @ObservationIgnored private var projectSnippets: [CodeSnippet] = []
+    @ObservationIgnored private var userSnippets: [CodeSnippet] = []
+
+    static var userSnippetsFile: URL { URL.applicationSupportDirectory.appending(path: "CodeWindow/snippets.json", directoryHint: .notDirectory) }
+
+    /// For the window: yours, then the project's, then this window's.
+    var preferences: Preferences {
+        EditorSettings.defaults.merging(EditorSettings.shared.user).merging(projectPreferences).merging(sessionPreferences)
+    }
+
+    /// What the project says about one file, which beats how it looks already.
+    /// `.editorconfig` speaks about kinds of files, so it has the last word.
+    private func explicitPreferences(for file: URL) -> Preferences {
+        let config = folder.map { EditorConfig.preferences(for: file, upTo: $0) } ?? Preferences()
+        return projectPreferences.merging(config).merging(sessionPreferences)
+    }
+
+    func preferences(for file: URL) -> Preferences {
+        EditorSettings.defaults.merging(EditorSettings.shared.user).merging(explicitPreferences(for: file))
+    }
+
+    private func loadProjectFiles() {
+        guard let folder else { return }
+        do {
+            projectPreferences = try Preferences.project(at: folder) ?? Preferences()
+        } catch {
+            errorMessage = String(localized: ".codewindow/settings.json can’t be read. \(error.localizedDescription)")
+        }
+        func snippets(_ file: URL) -> [CodeSnippet] {
+            (try? Data(contentsOf: file)).flatMap { try? CodeSnippet.parse($0) } ?? []
+        }
+        projectSnippets = snippets(Preferences.folder(of: folder).appending(path: "snippets.json", directoryHint: .notDirectory))
+        userSnippets = snippets(Self.userSnippetsFile)
+        applyPreferences()
+    }
+
+    func applyPreferences() {
+        let preferences = preferences
+        let hidden = preferences.showHidden == true ? [".git", ".DS_Store"] : FileItem.namesHiddenByDefault.union(preferences.hide ?? [])
+        if root?.filter.hidden != hidden, let root {
+            root.filter.hidden = hidden
+            Task { await root.refreshAll() }
+        }
+        for document in documents { apply(to: document) }
+    }
+
+    func apply(to document: Document) {
+        let preferences = preferences(for: document.url), explicit = explicitPreferences(for: document.url)
+        for editor in document.editors { editor.apply(preferences, explicit: explicit) }
+    }
+
+    func themeDidChange() {
+        for editor in documents.flatMap(\.editors) { editor.themeDidChange() }
+    }
+
+    /// A View menu switch. It's remembered, unless the project has its own say.
+    func toggle(_ key: WritableKeyPath<Preferences, Bool?>) {
+        let value = !(preferences[keyPath: key] ?? false)
+        if projectPreferences[keyPath: key] == nil {
+            sessionPreferences[keyPath: key] = nil
+            EditorSettings.shared.user[keyPath: key] = value
+        } else {
+            sessionPreferences[keyPath: key] = value
+            applyPreferences()
+        }
+    }
+
+    /// The project's first, so they win over yours with the same prefix.
+    func snippets(for language: SourceLanguage?) -> [CodeSnippet] {
+        var names: Set<String> = language.map { [$0.rawValue] } ?? []
+        if language == .tsx { names.formUnion(["typescriptreact", "javascriptreact", "typescript"]) }
+        if language == .shell { names.insert("shellscript") }
+        return (projectSnippets + userSnippets).filter { $0.scopes.isEmpty || !$0.scopes.isDisjoint(with: names) }
+    }
+
+    /// Opens a settings file of the project or yours, writing a first one.
+    func openSettingsFile(_ name: String, ofProject: Bool) {
+        guard let folder else { return NSSound.beep() }
+        let file = ofProject ? Preferences.folder(of: folder).appending(path: name, directoryHint: .notDirectory) : Self.userSnippetsFile
+        if !FileManager.default.fileExists(atPath: file.plainPath) {
+            let start = name == "settings.json"
+                ? "{\n  \"tabWidth\": 2,\n  \"insertSpaces\": true,\n  \"trimOnSave\": true,\n  \"wrap\": false,\n  \"hide\": []\n}\n"
+                : "{\n  \"Log\": {\n    \"prefix\": \"log\",\n    \"scope\": \"javascript,typescript\",\n    \"body\": [\"console.log($1)\"]\n  }\n}\n"
+            do {
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(start.utf8).write(to: file, options: .withoutOverwriting)
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+            loadProjectFiles()
+        }
+        open(file)
     }
 
     /// Lets go of everything, so a closed window uses no memory and its
@@ -807,19 +910,8 @@ final class WindowModel {
         if checker.hasChecked { checkProject() }
     }
 
-    static var formatsPythonOnSave: Bool {
-        get { UserDefaults.standard.bool(forKey: "formatPythonOnSave") }
-        set { UserDefaults.standard.set(newValue, forKey: "formatPythonOnSave") }
-    }
-
-    static var formatsWebOnSave: Bool {
-        get { UserDefaults.standard.bool(forKey: "formatWebOnSave") }
-        set { UserDefaults.standard.set(newValue, forKey: "formatWebOnSave") }
-    }
-
-    /// Turns formatting on, downloading Prettier first if there's none.
-    func setFormatsWebOnSave(_ isOn: Bool) {
-        Self.formatsWebOnSave = isOn
+        func setFormatsWebOnSave(_ isOn: Bool) {
+        EditorSettings.shared.user.formatWebOnSave = isOn
         guard isOn, isTrusted, let folder, let shellEnvironment else { return }
         Task {
             let tools = LanguageTools(environment: await shellEnvironment.value)
@@ -829,7 +921,7 @@ final class WindowModel {
             alert.informativeText = String(localized: "This project has none. A copy is downloaded into the app’s folder.")
             alert.addButton(withTitle: String(localized: "Install"))
             alert.addButton(withTitle: String(localized: "Cancel"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return Self.formatsWebOnSave = false }
+            guard alert.runModal() == .alertFirstButtonReturn else { return EditorSettings.shared.user.formatWebOnSave = false }
             do { try await tools.install(packages: ["prettier@3"]) } catch { errorMessage = error.localizedDescription }
         }
     }
@@ -1783,16 +1875,15 @@ final class WindowModel {
 
     /// Saves a file. Returns false if it's still unsaved, because of an error
     /// or because the file changed on disk.
-    static var trimsOnSave: Bool {
-        get { UserDefaults.standard.object(forKey: "trimOnSave") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "trimOnSave") }
-    }
-
     /// Trailing spaces go and a final line break comes, as one step to undo.
     /// In Markdown two spaces at the end mean something.
     private func trim(_ document: Document) {
-        guard Self.trimsOnSave, document.language != .markdown, let editor = document.editor, editor.textView.isEditable else { return }
-        let changes = TextCleanup.changes(for: editor.text)
+        let preferences = preferences(for: document.url)
+        guard let editor = document.editor, editor.textView.isEditable else { return }
+        // In Markdown two spaces at the end mean something.
+        let changes = TextCleanup.changes(
+            for: editor.text, trim: preferences.trimOnSave == true && document.language != .markdown,
+            finalNewline: preferences.finalNewline == true && document.language != .markdown, lineEnding: preferences.endOfLine)
         guard !changes.isEmpty else { return }
         editor.apply(changes.map {
             Edit(range: PositionRange(start: editor.position($0.range.location), end: editor.position(NSMaxRange($0.range))), newText: $0.replacement)
@@ -1806,8 +1897,8 @@ final class WindowModel {
         do {
             let isSaved = try document.save(overwriting: overwriting)
             if !isSaved { select(.file(document)) }
-            else if document.language == .python ? Self.formatsPythonOnSave
-                : Self.formatsWebOnSave && [.javascript, .typescript, .tsx, .html, .css, .json, .markdown].contains(document.language) {
+            else if document.language == .python ? preferences(for: document.url).formatPythonOnSave == true
+                : preferences(for: document.url).formatWebOnSave == true && [.javascript, .typescript, .tsx, .html, .css, .json, .markdown].contains(document.language) {
                 tidy(document)
             }
             return isSaved

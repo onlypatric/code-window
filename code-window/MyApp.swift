@@ -18,10 +18,16 @@ import SwiftUI
             RunCommands()
             TabCommands()
         }
+
+        Settings { SettingsView() }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        KeyBindings.shared.start()
+    }
+
     /// In case the app ends without a chance to save then.
     func applicationWillResignActive(_ notification: Notification) {
         WindowModel.all.forEach { $0.saveSession() }

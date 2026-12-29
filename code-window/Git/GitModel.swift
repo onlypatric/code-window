@@ -1,3 +1,4 @@
+import Syntax
 import AppKit
 import GitClient
 import Observation
@@ -69,6 +70,31 @@ final class GitModel: Identifiable {
     /// Types a command into a terminal tab, for logins that need a person.
     @ObservationIgnored var runInTerminal: ((String) -> Void)?
     @ObservationIgnored private var repository: Repository?
+
+    private func relativePath(_ url: URL) -> String? {
+        guard let root = repository?.root.path(percentEncoded: false) else { return nil }
+        let prefix = root.hasSuffix("/") ? root : root + "/", full = url.path(percentEncoded: false)
+        return full.hasPrefix(prefix) ? String(full.dropFirst(prefix.count)) : nil
+    }
+
+    func blame(_ url: URL, line: Int, contents: String) async -> (author: String, date: Date, summary: String)? {
+        guard let repository, let path = relativePath(url) else { return nil }
+        return try? await repository.blame(path: path, line: line, contents: contents)
+    }
+
+    /// Stages one run of changed lines.
+    func stage(_ block: ChangeBlock, of url: URL, committed: String) {
+        guard let repository, let path = relativePath(url) else { return }
+        Task {
+            do {
+                try await repository.stage(patch: block.patch(path: path, old: committed))
+                refresh()
+            } catch {
+                // Something else is already staged in the same place.
+                NSSound.beep()
+            }
+        }
+    }
     @ObservationIgnored private var environment: [String: String] = [:]
     @ObservationIgnored private var limit = 300
     @ObservationIgnored private var refreshTask: Task<Void, Never>?

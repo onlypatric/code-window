@@ -226,6 +226,15 @@ private struct CursorPosition: View {
                 Text("Line \(document.cursor.line), Column \(document.cursor.column)")
                     .monospacedDigit()
             }
+            // Only said when it's not the usual.
+            if document.encoding != Document.Encoding() {
+                Menu(document.encoding.name) {
+                    Button("Save as UTF-8") { try? document.save(as: Document.Encoding()) }
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            if document.source?.textView.rules.lineEnding == "\r\n" { Text(verbatim: "CRLF") }
             if let language = document.language { Text(verbatim: language.displayName) }
         }
         .font(.caption)

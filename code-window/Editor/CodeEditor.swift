@@ -1,6 +1,7 @@
 import AppKit
 import LanguageClient
 import Syntax
+import Workspace
 
 /// The editor for one document: the text view, the line numbers and the
 /// highlighting. It lives as long as the tab, so the cursor, scroll position
@@ -9,6 +10,11 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     let view: CodeEditorView
     let textView: CodeTextView
     private(set) var lines: LineIndex
+    /// How this file wants to be shown and typed.
+    private(set) var preferences = EditorSettings.defaults
+    let folds = Folds()
+    var blame: (line: Int, text: String)?
+    var blameTask: Task<Void, Never>?
 
     private(set) weak var document: Document?
     /// Set on an extra view of a file: the editor whose text it copies.
@@ -52,11 +58,14 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.delegate = self
         textView.editor = self
         storage.delegate = self
+        (textView.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate = folds
+        view.sticky.editor = self
         view.gutter.editor = self
         view.overview.editor = self
         view.onScroll = { [weak self] in
             self?.setNeedsHighlighting()
             self?.closePanels()
+            self?.view.sticky.update()
         }
         view.onLayout = { [weak self] in self?.reveal() }
         view.updateGutterWidth(lineCount: lines.count)
@@ -109,11 +118,47 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         return max(longest, current)
     }
 
+    /// Takes the settings for this file. `explicit` is what the project says,
+    /// which wins over how the file already looks.
+    func apply(_ preferences: Preferences, explicit: Preferences) {
+        self.preferences = preferences
+        let width = preferences.tabWidth ?? 4
+        let detected = textView.rules.indentUnit
+        var unit = detected
+        // An empty file has nothing to go by.
+        if explicit.insertSpaces != nil || explicit.tabWidth != nil || storage.length == 0 {
+            let usesSpaces = explicit.insertSpaces ?? (storage.length == 0 ? preferences.insertSpaces ?? true : detected != "\t")
+            let size = explicit.tabWidth ?? (storage.length == 0 ? width : detected == "\t" ? width : detected.count)
+            unit = usesSpaces ? String(repeating: " ", count: size) : "\t"
+        }
+        textView.rules.indentUnit = unit
+        if textView.tabWidth != width {
+            textView.tabWidth = width
+            apply(font: EditorSettings.shared.font)
+        }
+        view.wraps = preferences.wrap == true
+        view.sticky.update()
+        if preferences.blame != true { blame = nil } else { updateBlame() }
+        textView.needsDisplay = true
+    }
+
+    /// Colors again after the theme changed.
+    func themeDidChange() {
+        textView.backgroundColor = SyntaxTheme.background
+        view.scrollView.backgroundColor = SyntaxTheme.background
+        storage.addAttribute(.foregroundColor, value: SyntaxTheme.text, range: NSRange(location: 0, length: storage.length))
+        textView.typingAttributes = CodeTextView.attributes(font: EditorSettings.shared.font, tabWidth: textView.tabWidth)
+        setNeedsHighlighting()
+        textView.needsDisplay = true
+        view.marksDidChange()
+    }
+
     /// Text to scroll to once the view has a size.
     private var rangeToReveal: NSRange?
 
     func show(_ range: NSRange) {
         let range = NSIntersectionRange(range, NSRange(location: 0, length: storage.length))
+        unfold(at: range.location)
         textView.setSelectedRange(range)
         rangeToReveal = range
         reveal()
@@ -140,7 +185,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     }
 
     func apply(font: NSFont) {
-        let attributes = CodeTextView.attributes(font: font)
+        let attributes = CodeTextView.attributes(font: font, tabWidth: textView.tabWidth)
         storage.beginEditing()
         // Not the color, so the highlighting stays.
         for key in [NSAttributedString.Key.font, .paragraphStyle] {
@@ -160,7 +205,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         storage.replaceCharacters(
             in: NSRange(location: 0, length: storage.length),
             with: NSAttributedString(
-                string: text, attributes: CodeTextView.attributes(font: EditorSettings.shared.font)))
+                string: text, attributes: CodeTextView.attributes(font: EditorSettings.shared.font, tabWidth: textView.tabWidth)))
         textView.setSelectedRange(NSRange(location: min(selection.location, storage.length), length: 0))
     }
 
@@ -257,6 +302,8 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         textView.needsDisplay = true
         view.gutter.needsDisplay = true
         let location = textView.selectedRange().location
+        unfold(at: location)
+        updateBlame()
         let line = lines.line(at: location)
         let cursor = Document.Cursor(line: line + 1, column: location - lines.start(ofLine: line) + 1)
         if document?.cursor != cursor { document?.cursor = cursor }
@@ -293,6 +340,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
     /// What every view of the text does after it changes.
     private func noteOwnChange(_ edit: TextEdit, in textStorage: NSTextStorage, range editedRange: NSRange) {
         revision += 1
+        moveFolds(for: edit)
         hover.hide()
         let lineCount = lines.count
         lines.apply(edit)

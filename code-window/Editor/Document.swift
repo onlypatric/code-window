@@ -36,7 +36,7 @@ final class Document: Identifiable {
 
     /// The lines that differ from the last commit.
     @ObservationIgnored private(set) var changes = LineChanges()
-    @ObservationIgnored private var committed: String?
+    @ObservationIgnored private(set) var committed: String?
     @ObservationIgnored private var compareTask: Task<Void, Never>?
 
     @ObservationIgnored private var wantsFirstChange = false
@@ -130,6 +130,7 @@ final class Document: Identifiable {
         guard let source else { return nil }
         let mirror = CodeEditor(document: self, mirroring: source)
         mirrors.append(mirror)
+        mirror.apply(source.preferences, explicit: Preferences())
         return mirror
     }
 
@@ -198,8 +199,56 @@ final class Document: Identifiable {
         }
     }
 
+    /// How the bytes on disk spell the text, kept when saving.
+    struct Encoding: Equatable {
+        var encoding = String.Encoding.utf8
+        var hasMark = false
+
+        var name: String {
+            switch encoding {
+            case .utf16LittleEndian: "UTF-16 LE"
+            case .utf16BigEndian: "UTF-16 BE"
+            case .isoLatin1: "Latin-1"
+            default: hasMark ? "UTF-8 with BOM" : "UTF-8"
+            }
+        }
+
+        private var mark: [UInt8] {
+            guard hasMark else { return [] }
+            return switch encoding {
+            case .utf16LittleEndian: [0xFF, 0xFE]
+            case .utf16BigEndian: [0xFE, 0xFF]
+            default: [0xEF, 0xBB, 0xBF]
+            }
+        }
+
+        /// Nil if the text has characters this encoding can't write.
+        func data(_ text: String) -> Data? {
+            text.data(using: encoding).map { Data(mark) + $0 }
+        }
+
+        /// Nil for a binary file.
+        nonisolated static func read(_ data: Data) -> (String, Encoding)? {
+            for (mark, encoding) in [([0xEF, 0xBB, 0xBF], String.Encoding.utf8), ([0xFF, 0xFE], .utf16LittleEndian), ([0xFE, 0xFF], .utf16BigEndian)]
+            where data.starts(with: mark.map(UInt8.init)) {
+                return String(data: data.dropFirst(mark.count), encoding: encoding).map { ($0, Encoding(encoding: encoding, hasMark: true)) }
+            }
+            guard !data.contains(0) else { return nil }
+            if let text = String(data: data, encoding: .utf8) { return (text, Encoding()) }
+            return String(data: data, encoding: .isoLatin1).map { ($0, Encoding(encoding: .isoLatin1)) }
+        }
+    }
+
+    private(set) var encoding = Encoding()
+
+    /// Changes what saving writes.
+    func save(as encoding: Encoding) throws {
+        self.encoding = encoding
+        try save()
+    }
+
     private enum Contents {
-        case text(String, language: SourceLanguage?, highlights: Bool, rules: EditingRules, Fingerprint?)
+        case text(String, language: SourceLanguage?, highlights: Bool, rules: EditingRules, Fingerprint?, Encoding)
         case unsupported(String)
     }
 
@@ -208,11 +257,13 @@ final class Document: Identifiable {
         switch await Self.read(url, mayBeNew: mayBeNew) {
         case .unsupported(let reason):
             state = .unsupported(reason)
-        case .text(let text, let language, let highlights, let rules, let fingerprint):
+        case .text(let text, let language, let highlights, let rules, let fingerprint, let encoding):
+            self.encoding = encoding
             self.language = language
             self.fingerprint = fingerprint
             let editor = CodeEditor(document: self, text: text, rules: rules)
             source = editor
+            window?.apply(to: self)
             markSaved(text)
             state = .ready
             if highlights, let language { editor.startHighlighting(language) }
@@ -229,7 +280,7 @@ final class Document: Identifiable {
         let fingerprint = Fingerprint(url)
         if mayBeNew, !FileManager.default.fileExists(atPath: url.plainPath) {
             let language = SourceLanguage(fileName: url.lastPathComponent)
-            return .text("", language: language, highlights: true, rules: EditingRules(language: language, text: ""), nil)
+            return .text("", language: language, highlights: true, rules: EditingRules(language: language, text: ""), nil, Encoding())
         }
         if let size = fingerprint?.size, size > maxBytes {
             return .unsupported(String(localized: "This file is too large to open here."))
@@ -240,11 +291,8 @@ final class Document: Identifiable {
         } catch {
             return .unsupported(error.localizedDescription)
         }
-        guard !data.contains(0) else {
+        guard let (text, encoding) = Encoding.read(data) else {
             return .unsupported(String(localized: "This looks like a binary file, not text."))
-        }
-        guard let text = String(data: data, encoding: .utf8) else {
-            return .unsupported(String(localized: "This file isn’t UTF-8 text."))
         }
 
         let firstLine = String(text.prefix { !$0.isNewline }.prefix(200))
@@ -255,7 +303,7 @@ final class Document: Identifiable {
         }
         let highlights = data.count <= maxHighlightedBytes && max(longest, current) <= maxHighlightedLine
         return .text(text, language: language, highlights: highlights,
-                     rules: EditingRules(language: language, text: text), fingerprint)
+                     rules: EditingRules(language: language, text: text), fingerprint, encoding)
     }
 
     /// Takes in a change made by another program. Unsaved edits are never
@@ -263,10 +311,11 @@ final class Document: Identifiable {
     func refreshFromDisk() async {
         guard state == .ready, !isDirty else { return }
         guard let current = Fingerprint(url), current != fingerprint else { return }
-        guard case .text(let text, _, _, _, let newFingerprint) = await Self.read(url),
+        guard case .text(let text, _, _, _, let newFingerprint, let newEncoding) = await Self.read(url),
               !isDirty, let editor
         else { return }
         fingerprint = newFingerprint
+        encoding = newEncoding
         guard text != editor.text else { return }
         editor.replaceAll(with: text)
         undoManager.removeAllActions()
@@ -287,7 +336,9 @@ final class Document: Identifiable {
         }
         let text = editor.text
         // In place, so the owner, permissions and links stay as they were.
-        try Data(text.utf8).write(to: url)
+        // A character the old encoding lacks moves the file to UTF-8.
+        if encoding.data(text) == nil { encoding = Encoding() }
+        try (encoding.data(text) ?? Data(text.utf8)).write(to: url)
         fingerprint = Fingerprint(url)
         // Undo stops at the moment of saving.
         editor.textView.breakUndoCoalescing()

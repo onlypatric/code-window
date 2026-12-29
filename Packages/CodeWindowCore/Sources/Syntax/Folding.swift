@@ -15,28 +15,28 @@ public enum Folding {
 
     /// The last line of the block that `line` opens, or nil if it opens none.
     /// Blank lines at the end stay out of it.
-    public static func end(of line: Int, indents: [Int?]) -> Int? {
-        guard indents.indices.contains(line), let own = indents[line] else { return nil }
+    public static func end(of line: Int, count: Int, indent: (Int) -> Int?) -> Int? {
+        guard (0..<count).contains(line), let own = indent(line) else { return nil }
         var last: Int?
-        for next in (line + 1)..<indents.count {
-            guard let indent = indents[next] else { continue }
-            if indent <= own { break }
+        for next in (line + 1)..<count {
+            guard let columns = indent(next) else { continue }
+            if columns <= own { break }
             last = next
         }
         return last
     }
 
     /// The lines that open the blocks around `line`, the outermost first.
-    public static func enclosing(_ line: Int, indents: [Int?]) -> [Int] {
-        guard indents.indices.contains(line) else { return [] }
+    public static func enclosing(_ line: Int, count: Int, indent: (Int) -> Int?) -> [Int] {
+        guard (0..<count).contains(line) else { return [] }
         // A blank line belongs where the next one does.
-        var level = indents[line...].lazy.compactMap(\.self).first ?? 0
+        var level = (line..<count).lazy.compactMap(indent).first ?? 0
         var found: [Int] = []
         var index = line - 1
         while index >= 0, level > 0 {
-            if let indent = indents[index], indent < level {
+            if let columns = indent(index), columns < level {
                 found.append(index)
-                level = indent
+                level = columns
             }
             index -= 1
         }

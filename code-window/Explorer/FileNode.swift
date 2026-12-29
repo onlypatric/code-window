@@ -17,23 +17,37 @@ final class FileNode: Identifiable {
 
     var id: URL { item.url }
 
-    init(item: FileItem) {
+    /// Which names are left out, shared by the whole tree.
+    final class Filter {
+        var hidden = FileItem.namesHiddenByDefault
+    }
+    let filter: Filter
+
+    init(item: FileItem, filter: Filter = Filter()) {
         self.item = item
+        self.filter = filter
+    }
+
+    /// Reads every folder already read again.
+    func refreshAll() async {
+        guard children != nil else { return }
+        await load()
+        for child in children ?? [] { await child.refreshAll() }
     }
 
     /// Reads the folder again, keeping the rows (and open folders) that are
     /// still there.
     func load() async {
         guard item.isDirectory else { return }
-        let items = await Self.contents(of: item.url)
+        let items = await Self.contents(of: item.url, hiding: filter.hidden)
         let old = Dictionary((children ?? []).map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
-        let new = items.map { old[$0] ?? FileNode(item: $0) }
+        let new = items.map { old[$0] ?? FileNode(item: $0, filter: filter) }
         if new.map(\.item) != children?.map(\.item) { children = new }
     }
 
     @concurrent
-    private nonisolated static func contents(of folder: URL) async -> [FileItem] {
-        (try? FileItem.contents(of: folder)) ?? []
+    private nonisolated static func contents(of folder: URL, hiding: Set<String>) async -> [FileItem] {
+        (try? FileItem.contents(of: folder, hiding: hiding)) ?? []
     }
 
     /// Reads again the folders that changed, among those already read.

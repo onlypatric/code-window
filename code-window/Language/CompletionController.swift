@@ -3,6 +3,7 @@ import LanguageClient
 import Observation
 import SwiftUI
 import Syntax
+import Workspace
 
 /// The list of completions while typing.
 final class CompletionController {
@@ -103,8 +104,13 @@ final class CompletionController {
         task?.cancel()
         let position = editor.position(caret), asked = caret
         task = Task { [weak self] in
-            guard let found = await intelligence.completions(document, at: position, trigger: trigger),
-                  let self, !Task.isCancelled else { return }
+            let answered = await intelligence.completions(document, at: position, trigger: trigger)
+            guard let self, !Task.isCancelled else { return }
+            let typed = (textView.string as NSString).substring(with: NSRange(location: wordStart(before: asked), length: asked - wordStart(before: asked)))
+            let snippets = document.window?.snippets(for: document.language).filter { !typed.isEmpty && $0.prefix.hasPrefix(typed) } ?? []
+            var found = answered ?? CompletionList()
+            found.items += snippets.map { CompletionItem(label: $0.prefix, kind: 15, detail: $0.name, snippet: $0.body) }
+            guard !found.items.isEmpty else { return }
             // The person may have typed on, or moved away.
             guard caret >= asked, wordStart(before: caret) <= asked else { return hide() }
             all = found
