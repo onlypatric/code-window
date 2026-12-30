@@ -88,6 +88,7 @@ struct ContentView: View {
         .focusedSceneValue(model)
         .focusedSceneValue(\.openFolder, openFolder)
         .task(id: folder) { await model.follow(folder) }
+        .onAppear { LaunchTiming.mark("window") }
         .task { reopenLastFolder() }
         .onAppear { model.openProject = { openFolder.open($0) } }
         .background { PaneClickMonitor(model: model) }

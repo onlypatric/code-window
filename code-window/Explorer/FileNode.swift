@@ -46,6 +46,12 @@ final class FileNode: Identifiable {
         for child in children ?? [] { await child.refreshAll() }
     }
 
+    /// The first read of the top folder, without waiting a turn.
+    func loadNow() {
+        guard children == nil else { return }
+        children = ((try? FileItem.contents(of: item.url, hiding: filter.hidden)) ?? []).map { FileNode(item: $0, filter: filter) }
+    }
+
     /// Reads the folder again, keeping the rows (and open folders) that are
     /// still there.
     func load() async {

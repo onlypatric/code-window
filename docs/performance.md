@@ -76,6 +76,22 @@ in milestone 0.
 
 ### Results
 
+Release build on 2026-12-30:
+
+- **Typing** in a 10,000-line Python file and a 6,300-line React file costs about
+  6 to 7 ms of work per key (inserting about 2 ms, painting about 4 ms), inside
+  one 120 Hz frame. The full commit takes 9 to 16 ms, which is mostly waiting for
+  the screen. Measure without a profiler attached: `sample` alone adds stalls of
+  over a second.
+- **Launch** with a folder of 1,000 files: the window at about 410 ms, the file
+  tree at about 445 ms. About 175 ms passes before the app's own code is asked
+  for anything, and the rest is window and menu setup in the system frameworks.
+
+`CODE_WINDOW_TIMING=1` prints the steps of a launch, and debug builds always log
+them, so a slowdown shows.
+
+Earlier results:
+
 Release build on 2026-12-30, on a made-up project of 1,000 React files (131,000
 lines) and one 10,000-line Python file. Launch is timed from starting the
 program until its window is on screen; the rest is timed inside the app.

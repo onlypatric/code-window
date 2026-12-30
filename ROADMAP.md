@@ -167,10 +167,10 @@ web.
 - [ ] Show the file tree in the window's first frame (it follows about 0.2 s later)
 - [ ] Start language servers only when a file needs one, after it's on screen
 - [ ] Colors for the first screen in the same frame as the text
-- [ ] Keep a timing log in debug builds, so slowdowns are noticed
+- [x] Keep a timing log in debug builds, so slowdowns are noticed
 - [x] Check memory after closing tabs and panes
 - [ ] Check memory after closing windows
-- [ ] Key press within one frame in very long files (13 to 18 ms at 10,000 lines)
+- [x] Key press within one frame in very long files
 
 ## Large web projects and agents
 

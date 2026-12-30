@@ -1,4 +1,5 @@
 import SwiftUI
+import Workspace
 
 @main struct MyApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
@@ -24,8 +25,13 @@ import SwiftUI
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        LaunchTiming.mark("launching")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         KeyBindings.shared.start()
+        LaunchTiming.mark("launched")
     }
 
     /// In case the app ends without a chance to save then.

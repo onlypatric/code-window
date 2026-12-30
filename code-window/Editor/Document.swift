@@ -266,6 +266,7 @@ final class Document: Identifiable {
             window?.apply(to: self)
             markSaved(text)
             state = .ready
+            LaunchTiming.mark("file")
             if highlights, let language { editor.startHighlighting(language) }
             editor.isHighlightable = highlights
             loadCommitted()

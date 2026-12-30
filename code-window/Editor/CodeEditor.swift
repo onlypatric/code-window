@@ -412,6 +412,7 @@ final class CodeEditor: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
                     let tokens = await highlighter.tokens(in: range)
                     guard pendingEdits.isEmpty, self.highlighter === highlighter else { break }
                     for editor in [self] + (document?.mirrors ?? []) { editor.paint(tokens, in: range) }
+                    LaunchTiming.mark("colors")
                 }
             }
             self?.highlightTask = nil

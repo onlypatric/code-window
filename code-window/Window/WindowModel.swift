@@ -247,6 +247,9 @@ final class WindowModel {
         guard let url else { return }
         let folder = url.resolvedFolder
         let root = FileNode(item: FileItem(url: folder, isDirectory: true))
+        // One folder is quick to list, and then the tree is there at once.
+        root.loadNow()
+        LaunchTiming.mark("tree")
         self.folder = folder
         self.root = root
         isTrusted = TrustedFolders.contains(folder)
