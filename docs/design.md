@@ -132,6 +132,9 @@ Mac conventions come first. VS Code shortcuts are kept where they don't clash.
 | Fold / unfold | ⌥⌘← / ⌥⌘→, with ⇧ for all |
 | Wrap lines | ⌥Z |
 | Show hidden files | ⇧⌘. |
+| Related files | ⌃⌘P |
+| Copy related paths for agents | ⌃⌘A |
+| Create a model, and also chat with it | ⇧⌘R / ⌘R in a Modelfile |
 | Select next occurrence | ⌘D |
 | Go to definition | ⌃⌘J, or ⌘-click |
 | Find references | ⌃⌘R |

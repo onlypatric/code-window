@@ -304,6 +304,31 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - File ▸ Trim Spaces on Save removes trailing spaces and ends the file with a
   line break. Markdown is left alone.
 
+## Large web projects
+
+- A tab for a name that many files have, such as `page.tsx` or `index.tsx`,
+  says which folder it is from.
+- ⌃⌘P lists the files that belong with the current one: its test, the pages
+  that show it, files about the same topic in other layers, what imports it,
+  what it imports and the nearest readme. ⌃⌘A copies that list for an assistant.
+- ⌘-click an address in a string, such as `` `/shop/${id}` ``, to open its page
+  or API route.
+- ⌘U runs every Vitest configuration of the package, ⌥⌘U the current file (or
+  the current code's test) with whichever configuration includes it, and ⇧⌘U the
+  test at the cursor. A test that no configuration includes is named as such.
+- In Review, Mark Reviewed remembers the current commit. From then on the list
+  and the change bars show everything after it, committed or not.
+
+## Ollama Modelfiles
+
+Files named `Modelfile` or `*.modelfile`, and `*.template` files that start like
+one, are colored, checked as you type (instructions, parameters and their
+values, message roles, template blocks, paths) and completed.
+
+⇧⌘R creates the model and ⌘R creates it and starts a chat, both in a terminal.
+The model is named after the file, or after a `# name: helper:7b` line at the
+top.
+
 ## Settings
 
 Code Window ▸ Settings (⌘,) holds the font, theme, indentation, what saving

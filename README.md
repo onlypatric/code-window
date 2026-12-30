@@ -45,6 +45,9 @@ You're welcome to read the code, use it or fork it under the
 - Has a Git tab with a graph, for committing, branching, merging and conflicts
 - Folds blocks, keeps the current function's first line in sight, shows who
   changed a line, and stages or reverts one block
+- Finds a file's test, pages and neighbors, opens the route behind an address,
+  runs Vitest, and reviews everything committed since you last looked
+- Writes Ollama Modelfiles, with colors, checks, completion and one-key create
 - Has themes, snippets and your own shortcuts, with settings per project in
   `.codewindow`
 

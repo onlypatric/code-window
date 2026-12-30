@@ -171,6 +171,18 @@ web.
 - [ ] Check memory after closing windows
 - [ ] Key press within one frame in very long files (13 to 18 ms at 10,000 lines)
 
+## Large web projects and agents
+
+- [x] Folder names on tabs that share a file name
+- [x] Related files, and their paths ready for an assistant
+- [x] ⌘-click an address to open its route
+- [x] Vitest: file, test at cursor, and every configuration
+- [x] Review everything since a marked commit
+- [x] Ollama Modelfiles: colors, checks, completion, create and run
+- [ ] List the tests that no configuration runs
+- [ ] A dev server's errors in the Problems list
+- [ ] A terminal made for running an agent beside its changes
+
 ## Maybe: see the shape of the code
 
 Is a tree of folders the right way to look at a project that an AI writes? In a
