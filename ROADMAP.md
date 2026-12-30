@@ -69,12 +69,12 @@ web.
 - [x] Colored marks on files and folders with problems
 - [x] Problems for files that aren't open (⌃⌘3 checks the project)
 - [x] Marks beside the scroll bar showing where problems and changes are
-- [ ] Marks there for search matches too
+- [x] Marks there for search matches too
 - [x] ⌘-click a `file:line` in a terminal to jump there
 - [x] Copy problems, or a failed run, ready to paste to Claude (⌃⌘C)
 - [x] Python traceback lines become links in the Run panel
 - [x] ShellCheck for shell scripts, ESLint for web, in the project check
-- [ ] Show their findings as you type
+- [x] Show their findings as you type
 
 ## Next: get anywhere in two keys
 
@@ -83,7 +83,7 @@ web.
 - [x] A list of recent folders
 - [x] Restore tabs, panes and cursor after relaunch, and reopen the last folder
 - [x] Replace in folder, one file or all
-- [ ] Show each replacement before it is made
+- [x] Show each replacement before it is made
 - [x] Breadcrumb of folder and symbol above the editor
 - [x] Outline of the file in the sidebar
 - [x] ⌃Tab to the most recently used tab
@@ -100,10 +100,10 @@ web.
 ## Shell
 
 - [x] ShellCheck
-- [ ] shfmt
+- [x] shfmt
 - [x] Run a typed command without a terminal (⌘K)
 - [x] Run the selection or the line (⇧⌘R)
-- [ ] Offer to make a new script executable
+- [x] Offer to make a new script executable
 
 ## Web
 

@@ -65,7 +65,12 @@ final class WindowModel {
     static var all: [WindowModel] { registry.allObjects }
     private static let registry = NSHashTable<WindowModel>.weakObjects()
 
-    var sidebarSection = SidebarSection.files
+    var sidebarSection = SidebarSection.files { didSet { redrawMarks() } }
+
+    /// The strip beside the scroll bar shows search matches while searching.
+    func redrawMarks() {
+        for document in documents { document.editors.forEach { $0.view.marksDidChange() } }
+    }
     var columnVisibility = NavigationSplitViewVisibility.automatic
     var isOpenQuicklyVisible = false
     /// What Open Quickly starts with, such as `:` for a line.
@@ -1948,15 +1953,27 @@ final class WindowModel {
     /// Has ESLint look at a file as it is now, if the project set it up.
     func lint(_ document: Document) async {
         try? await Task.sleep(for: .milliseconds(500))
-        guard !Task.isCancelled, isTrusted, let folder, let shellEnvironment, let editor = document.source,
-              [.javascript, .typescript, .tsx].contains(document.language), let found = eslint(for: document.url, in: folder) else { return }
+        guard !Task.isCancelled, isTrusted, let folder, let shellEnvironment, let editor = document.source else { return }
         let revision = editor.revision, text = editor.text
         let environment = await shellEnvironment.value
-        let output = await TextFilter.run(
-            text, through: URL(filePath: "/usr/bin/env"),
-            ["node", found.linter.plainPath, "--stdin", "--stdin-filename", document.url.plainPath, "-f", "json", "--no-warn-ignored"],
-            in: found.directory, environment: environment, allowsFailure: true)
-        guard !Task.isCancelled, editor.revision == revision, let messages = output.flatMap(LintMessage.parse) else { return }
+        let output: [LintMessage]?, source: String
+        if document.language == .shell {
+            // ShellCheck knows Bash and sh, but not zsh.
+            guard !document.name.hasSuffix(".zsh"), !editor.firstLine.contains("zsh"),
+                  let shellCheck = LanguageTools(environment: environment).shellCheck else { return }
+            source = "ShellCheck"
+            output = await TextFilter.run(
+                text, through: shellCheck, ["-f", "json1", "-"], in: document.url.deletingLastPathComponent(),
+                environment: environment, allowsFailure: true).flatMap(LintMessage.parseShellCheck)
+        } else {
+            guard [.javascript, .typescript, .tsx].contains(document.language), let found = eslint(for: document.url, in: folder) else { return }
+            source = "ESLint"
+            output = await TextFilter.run(
+                text, through: URL(filePath: "/usr/bin/env"),
+                ["node", found.linter.plainPath, "--stdin", "--stdin-filename", document.url.plainPath, "-f", "json", "--no-warn-ignored"],
+                in: found.directory, environment: environment, allowsFailure: true).flatMap(LintMessage.parse)
+        }
+        guard !Task.isCancelled, editor.revision == revision, let messages = output else { return }
         let lint = messages.map { message in
             let range = PositionRange(start: Position(line: message.line - 1, character: message.column - 1),
                                       end: Position(line: message.endLine - 1, character: message.endColumn - 1))
@@ -1966,7 +1983,7 @@ final class WindowModel {
             place.length = max(1, min(place.length, max(0, NSMaxRange(first) - 1 - place.location)))
             return Problem(
                 range: place, severity: !message.fixes.isEmpty ? .suggestion : message.isError ? .error : .warning,
-                message: message.message, source: "ESLint", isUnused: false, kind: nil,
+                message: message.message, source: source, isUnused: false, kind: nil,
                 fixes: message.fixes, revision: revision,
                 diagnostic: Diagnostic(message: message.message, code: message.rule, range: range))
         }
@@ -1992,10 +2009,45 @@ final class WindowModel {
 
     func formatFile() {
         guard let document = selectedDocument, let editor = document.editor else { return }
+        if document.language == .shell { return formatShell(document, editor) }
         Task {
             let revision = editor.revision
             let edits = await intelligence?.format(document, rules: editor.textView.rules) ?? []
             if editor.revision == revision { editor.apply(edits) }
+        }
+    }
+
+    private func formatShell(_ document: Document, _ editor: CodeEditor) {
+        guard let folder, isTrusted, let shellEnvironment else { return NSSound.beep() }
+        let revision = editor.revision, text = editor.text, unit = editor.textView.rules.indentUnit
+        Task {
+            let environment = await shellEnvironment.value
+            guard let shfmt = LanguageTools(environment: environment).shfmt else {
+                return errorMessage = String(localized: "Formatting shell scripts needs shfmt: brew install shfmt")
+            }
+            let result = await TextFilter.run(
+                text, through: shfmt, ["-i", unit == "\t" ? "0" : "\(unit.count)", "--filename", document.url.plainPath],
+                in: folder, environment: environment)
+            guard let formatted = result else { return NSSound.beep() }
+            guard editor.revision == revision, formatted != text else { return }
+            let whole = PositionRange(start: editor.position(0), end: editor.position(editor.textView.characters.length))
+            editor.apply([Edit(range: whole, newText: formatted)])
+        }
+    }
+
+    /// A script you just wrote can't be run as `./name` until it's executable.
+    private func offerExecutable(_ document: Document) {
+        guard document.wasEmpty, document.editor?.firstLine.hasPrefix("#!") == true,
+              !FileManager.default.isExecutableFile(atPath: document.url.plainPath) else { return }
+        document.wasEmpty = false
+        let url = document.url
+        // After the save that led here has finished.
+        Task {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Make “\(url.lastPathComponent)” executable?")
+            alert.addButton(withTitle: String(localized: "Make Executable"))
+            alert.addButton(withTitle: String(localized: "Not Now"))
+            if alert.runModal() == .alertFirstButtonReturn { makeExecutable(url) }
         }
     }
 
@@ -2153,6 +2205,7 @@ final class WindowModel {
         if document.language == .css { forgetTailwind() }
         do {
             let isSaved = try document.save(overwriting: overwriting)
+            if isSaved { offerExecutable(document) }
             if !isSaved { select(.file(document)) }
             else if document.language == .python ? preferences(for: document.url).formatPythonOnSave == true
                 : preferences(for: document.url).formatWebOnSave == true && [.javascript, .typescript, .tsx, .html, .css, .json, .markdown].contains(document.language) {

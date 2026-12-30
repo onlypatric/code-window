@@ -110,6 +110,22 @@ public struct LintMessage: Equatable, Sendable {
         let messages: [Message]
     }
 
+    /// Reads `shellcheck -f json1`.
+    public static func parseShellCheck(_ output: String) -> [LintMessage]? {
+        struct Report: Decodable {
+            struct Comment: Decodable {
+                let line, column, endLine, endColumn, code: Int
+                let level, message: String
+            }
+            let comments: [Comment]
+        }
+        guard let report = try? JSONDecoder().decode(Report.self, from: Data(output.utf8)) else { return nil }
+        return report.comments.map {
+            LintMessage(line: $0.line, column: $0.column, endLine: $0.endLine, endColumn: $0.endColumn,
+                        isError: $0.level == "error", message: $0.message, rule: "SC\($0.code)", fixes: [])
+        }
+    }
+
     /// Reads `eslint -f json` for a single file.
     public static func parse(_ output: String) -> [LintMessage]? {
         guard let start = output.firstIndex(of: "["),

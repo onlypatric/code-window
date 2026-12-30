@@ -1,4 +1,5 @@
 import AppKit
+import Workspace
 import Syntax
 
 /// The line numbers beside the scrolling text.
@@ -115,6 +116,10 @@ final class OverviewView: NSView {
         }
         for (line, kind) in document.changes.lines { mark(line, kind == .added ? .systemGreen : .systemBlue) }
         for line in document.changes.removedBefore { mark(line, .systemRed) }
+        if let window = document.window, window.sidebarSection == .search {
+            let path = window.relativePath(of: document.url)
+            for match in window.search.results.files.first(where: { $0.path == path })?.matches ?? [] { mark(match.line - 1, .systemOrange) }
+        }
         // Errors are drawn last, so they're never hidden.
         for problem in document.problems.sorted(by: { $0.severity.rawValue > $1.severity.rawValue }) where problem.severity != .hint {
             mark(editor.lines.line(at: problem.range.location), problem.severity == .error ? .systemRed : problem.severity == .warning ? .systemYellow : .systemGreen)

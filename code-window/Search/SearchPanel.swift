@@ -64,7 +64,8 @@ struct SearchPanel: View {
 
             SearchResults(
                 window: window, model: model, results: model.results,
-                replace: isReplacing && model.searched == model.query ? { window.replace(model.query, with: replacement, in: [$0]) } : nil)
+                replace: isReplacing && model.searched == model.query ? { window.replace(model.query, with: replacement, in: [$0]) } : nil,
+                preview: isReplacing ? { TextSearch.replacing($0, model.query, with: replacement) } : nil)
         }
         .confirmationDialog(
             "Replace \(model.results.count) results in \(model.results.files.count) files?", isPresented: $isConfirming
@@ -116,13 +117,15 @@ private struct SearchResults: View {
     let results: TextSearch.Results
     /// Set while replacing, to do one file.
     var replace: ((String) -> Void)?
+    /// What a match would become.
+    var preview: ((String) -> String)?
 
     var body: some View {
         List {
             ForEach(results.files) { file in
                 DisclosureGroup(isExpanded: isExpanded(file)) {
                     ForEach(file.matches) { match in
-                        MatchRow(match: match) { open(file, match) }
+                        MatchRow(match: match, preview: preview) { open(file, match) }
                     }
                 } label: {
                     HStack(spacing: 4) {
@@ -181,6 +184,7 @@ private struct FileHeader: View {
 
 private struct MatchRow: View {
     let match: TextSearch.Match
+    var preview: ((String) -> String)?
     let action: () -> Void
 
     var body: some View {
@@ -206,6 +210,17 @@ private struct MatchRow: View {
         found.font = .system(size: 11, weight: .semibold, design: .monospaced)
         var after = AttributedString(String(match.preview[match.previewRange.upperBound...]))
         after.foregroundColor = .secondary
+        // What it would become goes right after what's there now.
+        if let preview {
+            let new = preview(String(match.preview[match.previewRange]))
+            if !new.isEmpty {
+                found.strikethroughStyle = .single
+                var added = AttributedString(new)
+                added.backgroundColor = Color.green.opacity(0.3)
+                return text + found + added + after
+            }
+            found.strikethroughStyle = .single
+        }
         return text + found + after
     }
 }

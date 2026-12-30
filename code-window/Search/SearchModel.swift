@@ -57,7 +57,10 @@ final class SearchModel {
         let new = await TextSearch.run(query, in: folder, paths: paths, openTexts: window.unsavedTexts)
         guard !Task.isCancelled else { return }
         if query != searched { collapsed = [] }
-        if new != results { results = new }
+        if new != results {
+            results = new
+            window.redrawMarks()
+        }
         searched = query
     }
 }

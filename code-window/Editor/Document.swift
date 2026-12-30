@@ -87,6 +87,8 @@ final class Document: Identifiable {
     var problems: [Problem] = []
     /// ESLint has looked at it, so its saved results aren't shown too.
     var isLinted = false
+    /// New or empty when opened, so it may be a script being written.
+    @ObservationIgnored var wasEmpty = false
     /// The functions, classes and so on, for the breadcrumb and outline.
     var symbols: [Symbol] = []
     /// Goes up with each change, so they're read again.
@@ -265,6 +267,7 @@ final class Document: Identifiable {
             source = editor
             window?.apply(to: self)
             markSaved(text)
+            wasEmpty = text.isEmpty
             state = .ready
             LaunchTiming.mark("file")
             if highlights, let language { editor.startHighlighting(language) }

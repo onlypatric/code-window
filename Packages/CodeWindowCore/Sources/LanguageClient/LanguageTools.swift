@@ -161,6 +161,9 @@ public struct LanguageTools: Sendable {
         if process.terminationStatus != 0 { throw InstallFailure(details: text) }
     }
 
+    /// `shfmt`, if it's installed.
+    public var shfmt: URL? { program("shfmt") }
+
     private func program(_ name: String) -> URL? {
         existing((environment["PATH"] ?? "/usr/bin:/bin").split(separator: ":").map { URL(filePath: String($0)).appending(path: name) })
     }
