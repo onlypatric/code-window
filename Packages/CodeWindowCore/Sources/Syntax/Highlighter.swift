@@ -46,7 +46,8 @@ public struct Token: Sendable, Equatable {
 /// It keeps its own copy of the text, because the parser reads it while the
 /// person may already be typing the next character. Send it every edit, in order.
 public actor Highlighter {
-    private let grammar: LanguageConfiguration
+    /// Nil for a Modelfile, which has a reader of its own.
+    private let grammar: LanguageConfiguration?
     private let parser = Parser()
     private let text: NSMutableString
     private var tree: MutableTree?
@@ -55,13 +56,17 @@ public actor Highlighter {
     /// Parses the whole text, which can take most of a second for 5 MB.
     /// Returns nil if the grammar can't be loaded.
     public init?(language: SourceLanguage, text: String) async {
-        guard let grammar = Grammar.configuration(named: language.rawValue),
-              (try? parser.setLanguage(grammar.language)) != nil
-        else { return nil }
-        self.grammar = grammar
+        if language == .modelfile {
+            grammar = nil
+        } else {
+            guard let grammar = Grammar.configuration(named: language.rawValue),
+                  (try? parser.setLanguage(grammar.language)) != nil
+            else { return nil }
+            self.grammar = grammar
+        }
         self.text = NSMutableString(string: text)
         self.lines = LineIndex(text)
-        tree = Self.parse(self.text, with: parser, reusing: nil)
+        if grammar != nil { tree = Self.parse(self.text, with: parser, reusing: nil) }
     }
 
     public func apply(_ edits: [TextEdit]) {
@@ -76,13 +81,21 @@ public actor Highlighter {
                 startPoint: start, oldEndPoint: oldEnd, newEndPoint: point(at: newEnd)))
         }
         // Only the parts touched by the edits are parsed again.
-        tree = Self.parse(text, with: parser, reusing: tree)
+        if grammar != nil { tree = Self.parse(text, with: parser, reusing: tree) }
     }
 
     /// The tokens in a range, in order. Plain text is left out.
     public func tokens(in range: NSRange) -> [Token] {
         let range = NSIntersectionRange(range, NSRange(location: 0, length: text.length))
-        guard range.length > 0, let tree else { return [] }
+        guard range.length > 0 else { return [] }
+        guard let grammar else {
+            // Small files, and a value can begin anywhere above, so it reads all.
+            return Modelfile.scan(text as String).tokens.compactMap { token in
+                let part = NSIntersectionRange(token.range, range)
+                return part.length > 0 ? Token(range: part, kind: token.kind) : nil
+            }
+        }
+        guard let tree else { return [] }
 
         var kinds = [TokenKind](repeating: .plain, count: range.length)
         paint(tree, grammar: grammar, source: text, offset: 0, depth: 0, range: range, into: &kinds)

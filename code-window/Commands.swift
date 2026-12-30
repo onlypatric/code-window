@@ -47,6 +47,9 @@ struct FileCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model?.folder == nil)
 
+            Button("Related Files…") { model?.openQuickly(with: "~") }
+                .keyboardShortcut("p", modifiers: [.control, .command])
+                .disabled(model?.selectedDocument == nil)
             // The shortcut people know from VS Code.
             Button("Go to File…") { model?.openQuickly(with: "") }
                 .keyboardShortcut("p")
@@ -105,6 +108,9 @@ struct EditorCommands: Commands {
             }
             .disabled(model?.selected == nil)
 
+            Button("Copy Related Paths for Agents") { model?.copyRelated() }
+                .keyboardShortcut("a", modifiers: [.control, .command])
+                .disabled(model?.selectedDocument == nil)
             Button("Copy Path with Line Numbers") { model?.copyReference() }
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(model?.selectedDocument == nil)
@@ -376,12 +382,14 @@ struct GoCommands: Commands {
 struct RunCommands: Commands {
     @FocusedValue(WindowModel.self) private var model
 
+    private var isModelfile: Bool { model?.selectedDocument?.language == .modelfile }
+
     var body: some Commands {
         CommandMenu("Run") {
-            Button("Run File") { model?.runSelected() }
+            Button(isModelfile ? "Create and Run Model" : "Run File") { model?.runSelected() }
                 .keyboardShortcut("r")
                 .disabled(model?.canRun != true)
-            Button("Run Selection or Line") { model?.runSelection() }
+            Button(isModelfile ? "Create Model" : "Run Selection or Line") { model?.runSelection() }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(model?.canRun != true)
             Button("Run Command…") { model?.showRunPanel() }
@@ -399,10 +407,10 @@ struct RunCommands: Commands {
                 .disabled(model?.folder == nil)
             Button("Run Tests in File") { model?.runTests(file: true) }
                 .keyboardShortcut("u", modifiers: [.command, .option])
-                .disabled(model?.selectedDocument?.language != .python)
+                .disabled(![.python, .javascript, .typescript, .tsx].contains(model?.selectedDocument?.language))
             Button("Run Test at Cursor") { model?.runTests(atCursor: true) }
                 .keyboardShortcut("u", modifiers: [.command, .shift])
-                .disabled(model?.selectedDocument?.language != .python)
+                .disabled(![.python, .javascript, .typescript, .tsx].contains(model?.selectedDocument?.language))
             Menu("Python Environment") {
                 Toggle("Nearest to Each File", isOn: Binding {
                     model?.pythonEnvironment == nil

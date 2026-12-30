@@ -82,6 +82,48 @@ public struct Script: Sendable, Equatable {
                       in: project, title: title.trimmingCharacters(in: .whitespaces), interpreter: interpreter)
     }
 
+    /// Runs Vitest on every configuration of a package, or on the ones that
+    /// include a file. A plain `vitest run` only reads the first, so tests that
+    /// belong to another never run.
+    public static func vitest(_ file: URL?, test: String? = nil, package: URL) -> Script {
+        // `$1` is the file and `$2` the test.
+        let code = """
+            found=0; status=0
+            for config in vitest.config.* vitest.*.config.*; do
+              [ -e "$config" ] || config=""
+              if [ -n "$1" ]; then
+                node "$0" list --filesOnly ${config:+-c "$config"} "$1" 2>/dev/null | grep -qF "${1##*/}" || continue
+              fi
+              found=1
+              echo "== ${config:-vitest}"
+              node "$0" run ${config:+-c "$config"} ${1:+"$1"} ${2:+-t "$2"} || status=1
+              [ -n "$1" ] && break
+            done
+            if [ $found = 0 ]; then echo "No Vitest configuration includes this file, so it never runs."; exit 1; fi
+            exit $status
+            """
+        let title = "vitest " + (test ?? file?.lastPathComponent ?? "")
+        return Script(
+            executable: "/bin/bash", arguments: ["-c", code, vitestProgram(from: package), file?.plainPath ?? "", test.map(escaped) ?? ""],
+            directory: package, title: title.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// The nearest installed Vitest, which a monorepo keeps higher up.
+    public static func vitestProgram(from package: URL) -> String {
+        var folder = package
+        while folder.pathComponents.count > 1 {
+            let file = folder.appending(path: "node_modules/vitest/vitest.mjs", directoryHint: .notDirectory)
+            if FileManager.default.fileExists(atPath: file.plainPath) { return file.plainPath }
+            folder = folder.deletingLastPathComponent()
+        }
+        return "node_modules/vitest/vitest.mjs"
+    }
+
+    /// `-t` takes a pattern.
+    private static func escaped(_ name: String) -> String {
+        String(name.flatMap { "\\^$.|?*+()[]{}".contains($0) ? ["\\", $0] : [$0] })
+    }
+
     /// Uses the virtual environment nearest to a folder, up to the project's.
     private static func python(
         _ arguments: [String], near folder: URL, project: URL, in directory: URL, title: String, interpreter: URL?

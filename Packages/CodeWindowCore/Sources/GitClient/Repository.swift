@@ -234,13 +234,13 @@ public struct Repository: Sendable {
     /// that folder.
     /// A file as it was last committed, to compare the current one with. Empty
     /// for a new file, and nil if there's nothing to compare with.
-    public func committedText(of url: URL) async throws -> String? {
+    public func committedText(of url: URL, at commit: String = "HEAD") async throws -> String? {
         let prefix = root.path(percentEncoded: false)
         let full = url.path(percentEncoded: false)
         let start = prefix.hasSuffix("/") ? prefix : prefix + "/"
-        guard full.hasPrefix(start), try await git.attempt(["rev-parse", "--verify", "-q", "HEAD"]).isSuccess else { return nil }
+        guard full.hasPrefix(start), try await git.attempt(["rev-parse", "--verify", "-q", commit + "^{commit}"]).isSuccess else { return nil }
         let path = String(full.dropFirst(start.count))
-        let shown = try await git.attempt(["show", "HEAD:" + path])
+        let shown = try await git.attempt(["show", commit + ":" + path])
         if shown.isSuccess { return shown.text }
         // Ignored files are never committed, so they aren't marked as new.
         let ignored = try await git.attempt(["check-ignore", "-q", "--", path], extra: ["GIT_LITERAL_PATHSPECS": "0"])
@@ -262,6 +262,20 @@ public struct Repository: Sendable {
             if fields.count == 3 { counts[fields[2]] = (Int(fields[0]) ?? 0, Int(fields[1]) ?? 0) }
         }
         return counts
+    }
+
+    /// What differs from a commit, whether committed since or not. New files
+    /// that git hasn't been told about are left out.
+    public func changes(since commit: String) async throws -> [FileChange] {
+        async let counts = lineCounts(against: commit)
+        let names = try await git.run("diff", "--name-status", "-z", "--no-renames", "--no-ext-diff", commit, "--")
+        let fields = names.data.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        let found = try await counts
+        return stride(from: 0, to: fields.count - 1, by: 2).map { index in
+            let path = fields[index + 1]
+            let kind: FileChange.Kind = switch fields[index] { case "A": .new; case "D": .deleted; default: .edited }
+            return FileChange(path: path, kind: kind, added: found[path]?.0 ?? 0, removed: found[path]?.1 ?? 0)
+        }
     }
 
     /// The files a commit changed. A merge is compared with the branch it went into.

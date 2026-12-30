@@ -2,7 +2,7 @@ import Foundation
 
 /// The languages with highlighting. Everything else is plain text.
 public enum SourceLanguage: String, CaseIterable, Sendable {
-    case javascript, typescript, tsx, html, css, json, python, shell, markdown
+    case javascript, typescript, tsx, html, css, json, python, shell, markdown, modelfile
 
     /// Decides from the file name, then from a `#!` line.
     public init?(fileName: String, firstLine: String = "") {
@@ -12,6 +12,18 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
             self = language
         } else if let language = Self.language(ofShebang: firstLine) {
             self = language
+        } else {
+            return nil
+        }
+    }
+
+    /// Also reads the text, for a file whose name says too little.
+    public init?(fileName: String, text: String) {
+        let firstLine = String(text.prefix { !$0.isNewline }.prefix(200))
+        if let language = Self(fileName: fileName, firstLine: firstLine) {
+            self = language
+        } else if (fileName as NSString).pathExtension.lowercased() == "template", Modelfile.looksLike(text) {
+            self = .modelfile
         } else {
             return nil
         }
@@ -32,11 +44,13 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         "py": .python, "pyi": .python, "pyw": .python,
         "sh": .shell, "bash": .shell, "zsh": .shell, "command": .shell,
         "md": .markdown, "markdown": .markdown,
+        "modelfile": .modelfile,
     ]
 
     private static let byName: [String: SourceLanguage] = [
         ".zshrc": .shell, ".zshenv": .shell, ".zprofile": .shell, ".zlogin": .shell, ".zlogout": .shell,
         ".bashrc": .shell, ".bash_profile": .shell, ".profile": .shell, ".envrc": .shell,
+        "modelfile": .modelfile,
         ".prettierrc": .json, ".eslintrc": .json, ".babelrc": .json,
     ]
 
@@ -64,6 +78,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
         case .python: "Python"
         case .shell: "Shell"
         case .markdown: "Markdown"
+        case .modelfile: "Modelfile"
         }
     }
 
@@ -72,7 +87,7 @@ public enum SourceLanguage: String, CaseIterable, Sendable {
     public var commentMarkers: (start: String, end: String) {
         switch self {
         case .javascript, .typescript, .tsx, .json: ("//", "")
-        case .python, .shell: ("#", "")
+        case .python, .shell, .modelfile: ("#", "")
         case .css: ("/*", "*/")
         case .html, .markdown: ("<!--", "-->")
         }

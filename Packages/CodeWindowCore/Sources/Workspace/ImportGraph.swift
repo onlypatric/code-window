@@ -35,6 +35,11 @@ public struct ImportGraph: Sendable {
         /// The address, such as `/blog/[slug]`.
         public let address: String
         public let path: String
+
+        public init(address: String, path: String) {
+            self.address = address
+            self.path = path
+        }
     }
 
     public private(set) var imports: [String: [Link]] = [:]

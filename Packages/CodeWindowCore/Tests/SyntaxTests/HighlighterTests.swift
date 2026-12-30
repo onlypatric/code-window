@@ -15,7 +15,8 @@ struct HighlighterTests {
 
     @Test(arguments: SourceLanguage.allCases)
     func everyGrammarMatchesItsQueries(language: SourceLanguage) {
-        #expect(Grammar.configuration(named: language.rawValue) != nil)
+        // A Modelfile is read without one.
+        #expect((Grammar.configuration(named: language.rawValue) != nil) == (language != .modelfile))
     }
 
     @Test func typeScriptReact() async throws {

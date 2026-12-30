@@ -8,9 +8,35 @@ struct ReviewPanel: View {
     let window: WindowModel
 
     var body: some View {
-        content
+        VStack(spacing: 0) {
+            if let git = window.git, git.phase == .ready {
+                header(git)
+            }
+            content
+        }
+            .task(id: "\(window.git?.revision ?? 0) \(window.git?.reviewBase ?? "")") { await window.updateReview() }
             // For the errors beside each file.
             .task(id: window.isTrusted) { if !window.checker.hasChecked { window.checkProject() } }
+    }
+
+    private func header(_ git: GitModel) -> some View {
+        HStack {
+            if let mark = window.reviewMark {
+                Picker("Compare with", selection: Binding { window.reviewsSinceMark } set: { window.reviewsSinceMark = $0 }) {
+                    Text("Last Commit").tag(false)
+                    Text("Since \(String(mark.prefix(7)))").tag(true)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            Spacer(minLength: 4)
+            Button("Mark Reviewed") { window.markReviewed() }
+                .help("From now on, list what changes after the current commit")
+                .disabled(git.state.head == nil)
+        }
+        .controlSize(.small)
+        .padding(.horizontal)
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder private var content: some View {

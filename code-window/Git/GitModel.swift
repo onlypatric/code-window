@@ -63,7 +63,22 @@ final class GitModel: Identifiable {
     /// Called when there's another last commit than before.
     @ObservationIgnored var onHeadChange: (() -> Void)?
     /// The last committed version of a file.
-    func committedText(of url: URL) async -> String? { (try? await repository?.committedText(of: url)) ?? nil }
+    func committedText(of url: URL) async -> String? {
+        (try? await repository?.committedText(of: url, at: reviewBase ?? "HEAD")) ?? nil
+    }
+
+    /// The commit that review and the change bars compare with, instead of
+    /// the last one. Set by marking what has been reviewed.
+    var reviewBase: String? {
+        didSet {
+            guard reviewBase != oldValue else { return }
+            onHeadChange?()
+        }
+    }
+
+    func changes(since commit: String) async -> [FileChange]? {
+        try? await repository?.changes(since: commit)
+    }
 
     /// Saves all open files. Returns false if one couldn't be saved.
     @ObservationIgnored var saveOpenFiles: (() -> Bool)?

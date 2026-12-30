@@ -73,7 +73,8 @@ private struct TabSlot: View {
         HStack(spacing: 0) {
             if let content = model.tab(for: tab.id) {
                 TabItem(
-                    id: tab.id, name: content.name, detail: content.detail, status: status(of: content),
+                    id: tab.id, name: content.name, hint: content.document.flatMap { model.tabHints[model.relativePath(of: $0.url)] },
+                    detail: content.detail, status: status(of: content),
                     symbol: symbol(of: content), isSelected: pane.selectedID == tab.id,
                     isPreview: model.previewID == tab.id, problem: worstProblem(of: content), model: model)
             }
@@ -112,6 +113,8 @@ private struct TabItem: View {
 
     let id: Tab.ID
     let name: String
+    /// The folder, for a name that many files have.
+    let hint: String?
     let detail: String
     let status: Status
     let symbol: String?
@@ -135,6 +138,15 @@ private struct TabItem: View {
                 .italic(isPreview)
                 .lineLimit(1)
                 .foregroundStyle(problem == .error ? AnyShapeStyle(.red) : problem == .warning ? AnyShapeStyle(.orange) : AnyShapeStyle(isSelected ? .primary : .secondary))
+            if let hint {
+                Text(verbatim: hint)
+                    .font(.caption)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: 180)
+                    .fixedSize()
+            }
             // Color alone wouldn't show it to everyone.
             if let problem { ProblemIcon(severity: problem).imageScale(.small) }
             Button(action: close) {
@@ -235,6 +247,14 @@ private struct CursorPosition: View {
                 .fixedSize()
             }
             if document.source?.textView.rules.lineEnding == "\r\n" { Text(verbatim: "CRLF") }
+            if document.language == .modelfile {
+                Button("Create") { document.window?.createModel(thenRun: false) }
+                    .help("ollama create (⇧⌘R)")
+                    .controlSize(.small)
+                Button("Create and Run") { document.window?.createModel(thenRun: true) }
+                    .help("ollama create, then ollama run (⌘R)")
+                    .controlSize(.small)
+            }
             if let language = document.language { Text(verbatim: language.displayName) }
         }
         .font(.caption)

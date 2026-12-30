@@ -27,7 +27,7 @@ enum Grammar {
         case .python: python
         case .shell: shell
         case .markdown: markdown
-        case nil: nil
+        case .modelfile, nil: nil
         }
     }
 

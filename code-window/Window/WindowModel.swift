@@ -507,6 +507,60 @@ final class WindowModel {
         return String(url.plainPath.dropFirst(folder.plainPath.count + 1))
     }
 
+    // MARK: Finding your way
+
+    /// Folder names for the tabs whose file name isn't enough.
+    var tabHints: [String: String] {
+        ProjectNavigation.hints(for: documents.map { relativePath(of: $0.url) })
+    }
+
+    /// The files that belong with the one in front.
+    func relatedFiles() async -> [ProjectNavigation.Related] {
+        guard let folder, let document = selectedDocument else { return [] }
+        let paths = await filePaths()
+        await imports.update(root: folder) { paths }
+        return ProjectNavigation.related(to: relativePath(of: document.url), among: paths, graph: imports.graph)
+    }
+
+    /// The paths an assistant should read before changing this file.
+    func copyRelated() {
+        guard let document = selectedDocument else { return NSSound.beep() }
+        let path = relativePath(of: document.url)
+        Task {
+            let related = await relatedFiles()
+            var lines = [String(localized: "Working on \(path). Related files:")]
+            for role in [ProjectNavigation.Related.Role.route, .subject, .test, .sibling, .importer, .imported, .readme] {
+                let found = related.filter { $0.role == role }.map(\.path)
+                if !found.isEmpty { lines.append("\(role.rawValue): " + found.joined(separator: ", ")) }
+            }
+            copy(lines.joined(separator: "\n") + "\n")
+        }
+    }
+
+    /// The string the cursor is in, if it reads like an address.
+    private var addressAtCursor: String? {
+        guard let editor = selectedDocument?.editor, [.javascript, .typescript, .tsx].contains(selectedDocument?.language) else { return nil }
+        let text = editor.textView.characters, cursor = editor.textView.selectedRange().location
+        let line = text.lineRange(for: NSRange(location: cursor, length: 0))
+        let code = text.substring(with: line)
+        for match in code.matches(of: /(["'`])(\/[^"'`\s]*)\1/) {
+            let start = code.utf16.distance(from: code.startIndex, to: match.range.lowerBound)
+            let end = code.utf16.distance(from: code.startIndex, to: match.range.upperBound)
+            if (start...end).contains(cursor - line.location) { return String(match.2) }
+        }
+        return nil
+    }
+
+    /// Opens the page or API route that an address in a string leads to.
+    private func openRoute(_ address: String) async -> Bool {
+        guard let folder else { return false }
+        let paths = await filePaths()
+        await imports.update(root: folder) { paths }
+        guard let found = ProjectNavigation.file(serving: address, routes: imports.graph?.routes ?? []) else { return false }
+        open(folder.appending(path: found, directoryHint: .notDirectory), showing: nil)
+        return true
+    }
+
     func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
@@ -521,10 +575,51 @@ final class WindowModel {
         (try? FileManager.default.attributesOfItem(atPath: url.plainPath)[.modificationDate] as? Date) ?? .distantPast
     }
 
+    // MARK: Reviewing since a point
+
+    private var reviewMarkKey: String { "reviewMark:" + (folder?.plainPath ?? "") }
+    /// The commit that was last marked as reviewed.
+    private(set) var reviewMark: String?
+    private var changedSinceMark: [FileChange] = []
+
+    /// Compares with the marked commit, or with the last one again.
+    var reviewsSinceMark: Bool {
+        get { git?.reviewBase != nil }
+        set {
+            git?.reviewBase = newValue ? reviewMark : nil
+            Task { await updateReview() }
+        }
+    }
+
+    /// Everything up to now has been looked at. Later commits, such as an
+    /// agent's, stay in the list until this is chosen again.
+    func markReviewed() {
+        guard let head = git?.state.head else { return NSSound.beep() }
+        reviewMark = head
+        UserDefaults.standard.set(head, forKey: reviewMarkKey)
+        reviewed = [:]
+        reviewsSinceMark = true
+    }
+
+    func loadReviewMark() {
+        reviewMark = UserDefaults.standard.string(forKey: reviewMarkKey)
+    }
+
+    func updateReview() async {
+        guard let git, let base = git.reviewBase else { return changedSinceMark = [] }
+        guard let found = await git.changes(since: base) else {
+            // The commit is gone, as after history was rewritten.
+            git.reviewBase = nil
+            return
+        }
+        let listed = Set(found.map(\.path))
+        changedSinceMark = found + git.state.changes.filter { $0.kind == .new && !listed.contains($0.path) }
+    }
+
     /// The changed files, the last one written first.
     var filesToReview: [FileChange] {
         guard let git else { return [] }
-        return git.state.changes.map { ($0, Self.modified(git.url(of: $0))) }
+        return (git.reviewBase == nil ? git.state.changes : changedSinceMark).map { ($0, Self.modified(git.url(of: $0))) }
             .sorted { $0.1 > $1.1 }.map(\.0)
     }
 
@@ -965,6 +1060,11 @@ final class WindowModel {
 
     /// Runs pytest on the whole project, the current file, or the test at the cursor.
     func runTests(file: Bool = false, atCursor: Bool = false) {
+        // A web project's tests are Vitest's, also with no file of it in front.
+        let language = selectedDocument?.language
+        if [.javascript, .typescript, .tsx].contains(language) || (language != .python && !packageScripts.isEmpty) {
+            return runVitest(file: file, atCursor: atCursor)
+        }
         var target: URL?, test: String?
         if file || atCursor {
             guard let document = selectedDocument, document.language == .python, !document.isDirty || save(document) else { return NSSound.beep() }
@@ -979,6 +1079,35 @@ final class WindowModel {
         }
         guard let project = folder ?? target?.deletingLastPathComponent() else { return NSSound.beep() }
         start(.tests(target, test: test, project: project, interpreter: chosenInterpreter))
+    }
+
+    /// Runs Vitest on the package, the current file or its test, or the test at
+    /// the cursor.
+    private func runVitest(file: Bool, atCursor: Bool) {
+        guard let folder, saveAll() else { return NSSound.beep() }
+        let document = selectedDocument
+        // The nearest package.
+        var package = document?.url.deletingLastPathComponent() ?? folder
+        while package.isInside(folder), !FileManager.default.fileExists(atPath: package.appending(path: "package.json").plainPath) {
+            package = package.deletingLastPathComponent()
+        }
+        if !package.isInside(folder) { package = folder }
+        guard file || atCursor else { return start(.vitest(nil, package: package)) }
+        guard let document else { return NSSound.beep() }
+        var target = document.url, test: String?
+        let isTest = document.name.contains(/\.(test|spec)\./)
+        if atCursor {
+            guard isTest, let name = ProjectNavigation.testName(at: document.cursor.line - 1, in: document.editor?.text ?? "")
+            else { return NSSound.beep() }
+            test = name
+        }
+        guard !isTest else { return start(.vitest(target, test: test, package: package)) }
+        // Asked on the code itself: run its test.
+        Task {
+            guard let found = await relatedFiles().first(where: { $0.role == .test }) else { return NSSound.beep() }
+            target = folder.appending(path: found.path, directoryHint: .notDirectory)
+            start(.vitest(target, package: package))
+        }
     }
 
     private func startGit() {
@@ -998,6 +1127,7 @@ final class WindowModel {
             for document in self?.documents ?? [] { document.loadCommitted() }
         }
         model.start()
+        loadReviewMark()
     }
 
     /// Opens the Git tab, or goes to it. There's one per window.
@@ -1479,6 +1609,14 @@ final class WindowModel {
     /// Goes to where a name is defined. If the cursor is already there, or
     /// there are several places, it lists them all.
     func goToDefinition() {
+        // A string such as "/shop/cart" leads to its page, not to a symbol.
+        if let address = addressAtCursor {
+            return _ = Task { if await !openRoute(address) { goToSymbol() } }
+        }
+        goToSymbol()
+    }
+
+    private func goToSymbol() {
         guard let (document, editor, position) = question else { return NSSound.beep() }
         Task {
             let found = await intelligence?.definition(document, at: position) ?? []
@@ -1766,11 +1904,12 @@ final class WindowModel {
 
     /// Whether the selected file can be run.
     var canRun: Bool {
-        [.shell, .python, .javascript, .typescript].contains(selectedDocument?.language) && selectedDocument?.state == .ready
+        [.shell, .python, .javascript, .typescript, .modelfile].contains(selectedDocument?.language) && selectedDocument?.state == .ready
     }
 
     /// Saves the selected file and runs it in the Run panel.
     func runSelected() {
+        guard selectedDocument?.language != .modelfile else { return createModel(thenRun: true) }
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
         let project = folder ?? document.url.deletingLastPathComponent()
         guard let script = Script.file(
@@ -1783,6 +1922,7 @@ final class WindowModel {
 
     /// Runs the selected lines, or the line with the cursor.
     func runSelection() {
+        guard selectedDocument?.language != .modelfile else { return createModel(thenRun: false) }
         guard canRun, let document = selectedDocument, let textView = document.editor?.textView else { return }
         let text = textView.string as NSString
         var range = textView.selectedRange()
@@ -1845,12 +1985,10 @@ final class WindowModel {
     /// For scripts that need a real terminal: saves the file and runs it in
     /// one, reusing one that has nothing to do.
     func runSelectedInTerminal() {
+        guard selectedDocument?.language != .modelfile else { return createModel(thenRun: true) }
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
-        whenTrusted { [self] in
-            let last = lastTerminalID.flatMap(tab(for:))
-            let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
-            let directory = idle?.terminal?.directory ?? folder ?? document.url.deletingLastPathComponent()
-            let command = switch document.language {
+        runInTerminal(from: document.url.deletingLastPathComponent()) { [self] directory in
+            switch document.language {
             case .python: ShellCommand.python(script: document.url, from: directory, project: folder ?? directory, interpreter: chosenInterpreter)
             case .javascript, .typescript: "node " + ShellCommand.quote(document.url.plainPath)
             default:
@@ -1858,6 +1996,26 @@ final class WindowModel {
                     script: document.url, from: directory, firstLine: document.editor?.firstLine ?? "",
                     isExecutable: FileManager.default.isExecutableFile(atPath: document.url.plainPath))
             }
+        }
+    }
+
+    /// `ollama create` for the Modelfile in front, and then a chat with it.
+    func createModel(thenRun: Bool) {
+        guard let document = selectedDocument, document.language == .modelfile, document.state == .ready,
+              !document.isDirty || save(document) else { return NSSound.beep() }
+        let name = ShellCommand.quote(Modelfile.modelName(fileName: document.name, text: document.editor?.text ?? ""))
+        var command = "ollama create \(name) -f \(ShellCommand.quote(document.url.plainPath))"
+        if thenRun { command += " && ollama run \(name)" }
+        runInTerminal(from: document.url.deletingLastPathComponent()) { _ in command }
+    }
+
+    /// Types a command into a terminal that has nothing to do, or a new one.
+    private func runInTerminal(from fallback: URL, command: @escaping (URL) -> String) {
+        whenTrusted { [self] in
+            let last = lastTerminalID.flatMap(tab(for:))
+            let idle = ([last].compactMap { $0 } + tabs).first { $0.terminal?.acceptsCommand == true }
+            let directory = idle?.terminal?.directory ?? folder ?? fallback
+            let command = command(directory)
             if let idle {
                 activate(idle)
                 idle.terminal?.run(command)

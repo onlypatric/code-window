@@ -170,7 +170,7 @@ extension CodeEditor {
             popover?.close()
             guard let self, self.text == text else { return NSSound.beep() }
             revert(block)
-        }, stage: { [weak popover, weak document] in
+        }, stage: document.window?.git?.reviewBase != nil ? nil : { [weak popover, weak document] in
             popover?.close()
             guard let document, let git = document.window?.git else { return }
             git.stage(block, of: document.url, committed: committed)
@@ -207,7 +207,8 @@ extension CodeEditor {
 private struct ChangeView: View {
     let block: ChangeBlock
     let revert: () -> Void
-    let stage: () -> Void
+    /// Nil while comparing with an older commit, which can't be staged against.
+    let stage: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -223,7 +224,7 @@ private struct ChangeView: View {
             HStack {
                 Spacer()
                 Button("Revert", action: revert)
-                Button("Stage", action: stage)
+                if let stage { Button("Stage", action: stage) }
             }
             .controlSize(.small)
         }

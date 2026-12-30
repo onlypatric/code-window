@@ -30,4 +30,20 @@ struct BlockTests {
         #expect(found?.summary == "first words")
         #expect(try await repo.repository.blame(path: "f.txt", line: 1, contents: "one\ntwo\n") == nil)
     }
+
+    @Test func listsWhatChangedSinceACommit() async throws {
+        let repo = try await TestRepository()
+        try repo.write("kept.txt", "a\n")
+        try await repo.commitAll("start")
+        let start = try await repo.repository.git.run("rev-parse", "HEAD").line
+        try repo.write("kept.txt", "a\nb\n")
+        try repo.write("added.txt", "c\n")
+        try await repo.commitAll("by an agent")
+        try repo.write("added.txt", "c\nd\n")
+        let changes = try await repo.repository.changes(since: start)
+        #expect(changes.map(\.path).sorted() == ["added.txt", "kept.txt"])
+        #expect(changes.first { $0.path == "added.txt" }?.added == 2)
+        let url = repo.repository.root.appending(path: "kept.txt")
+        #expect(try await repo.repository.committedText(of: url, at: start) == "a\n")
+    }
 }

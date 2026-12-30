@@ -30,7 +30,7 @@ final class CompletionController {
 
     /// Called after something was typed by hand.
     func didType(_ text: String) {
-        if completeClass() { return }
+        if completeModelfile() || completeClass() { return }
         guard let document = editor.document, let intelligence = document.intelligence, text.count == 1, let character = text.first else { return hide() }
         if character.isWordCharacter {
             // Digits don't start a name.
@@ -46,7 +46,7 @@ final class CompletionController {
 
     func didDelete() {
         guard isVisible else { return }
-        if completeClass() { return }
+        if completeModelfile() || completeClass() { return }
         if caret <= start && wordStart(before: caret) == caret { hide() } else if all.isIncomplete { ask(trigger: nil) } else { update() }
     }
 
@@ -77,7 +77,31 @@ final class CompletionController {
     }
 
     /// Control-Space.
-    func show() { ask(trigger: nil, isByHand: true) }
+    func show() {
+        if !completeModelfile(isByHand: true) { ask(trigger: nil, isByHand: true) }
+    }
+
+    /// Instructions, parameters and roles, from the editor itself.
+    private func completeModelfile(isByHand: Bool = false) -> Bool {
+        guard editor.document?.language == .modelfile else { return false }
+        let found = Modelfile.completions(in: textView.string, at: caret)
+        start = found.start
+        let typed = (textView.string as NSString).substring(with: NSRange(location: start, length: caret - start))
+        task?.cancel()
+        // Only when asked for, on an empty word.
+        guard !found.items.isEmpty, found.items.map(\.text) != [typed], !typed.isEmpty || isByHand,
+              let place = textView.rect(of: start) else {
+            hide()
+            return true
+        }
+        all = CompletionList()
+        list.items = found.items.map { CompletionItem(label: $0.text, kind: 14, detail: $0.detail, snippet: $0.text) }
+        list.selection = 0
+        list.typed = typed
+        list.detail = nil
+        panel.show(CompletionListView(model: list), at: place, in: textView)
+        return true
+    }
 
     func hide() {
         task?.cancel()

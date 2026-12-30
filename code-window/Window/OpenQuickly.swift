@@ -18,6 +18,8 @@ struct OpenQuickly: View {
     /// The symbols of the current file, read once.
     @State private var ownSymbols: [Symbol]?
     @State private var selection = 0
+    /// For a query starting with `~`.
+    @State private var related: [ProjectNavigation.Related] = []
     @FocusState private var isFocused: Bool
 
     init(model: WindowModel, folder: URL) {
@@ -30,12 +32,14 @@ struct OpenQuickly: View {
         case file(String)
         case symbol(Symbol)
         case line(Int)
+        case related(ProjectNavigation.Related)
 
         var id: String {
             switch self {
             case .file(let path): "file " + path
             case .symbol(let symbol): "symbol " + symbol.id
             case .line(let line): "line \(line)"
+            case .related(let file): "related " + file.path
             }
         }
     }
@@ -43,6 +47,10 @@ struct OpenQuickly: View {
     private var items: [Item] {
         if query.hasPrefix(":") { return Int(query.dropFirst()).map { [.line(max(1, $0))] } ?? [] }
         if query.hasPrefix("@") { return symbols.map { .symbol($0) } }
+        if query.hasPrefix("~") {
+            let text = query.dropFirst().lowercased()
+            return related.filter { text.isEmpty || $0.path.lowercased().contains(text) || $0.role.rawValue.lowercased().contains(text) }.map { .related($0) }
+        }
         // A few files first, so symbols are in view too.
         let first = files.prefix(6).map { Item.file($0.path) }, rest = files.dropFirst(6).map { Item.file($0.path) }
         return first + symbols.map { .symbol($0) } + rest
@@ -99,6 +107,7 @@ struct OpenQuickly: View {
             if new { caret = TextSelection(insertionPoint: query.endIndex) }
         }
         .task { index = await Self.prepare(await model.filePaths()) }
+        .task { if query.hasPrefix("~") { related = await model.relatedFiles() } }
         .task(id: SearchID(query: query, isReady: index != nil)) { await findFiles() }
         .task(id: query) { await findSymbols() }
         .onChange(of: query) { selection = 0 }
@@ -120,6 +129,11 @@ struct OpenQuickly: View {
             ItemRow(name: symbol.name, detail: detail(of: symbol), indent: query.hasPrefix("@") && query.count == 1 ? symbol.depth : 0, isSelected: isSelected) {
                 SymbolIcon(symbolKind: symbol.kind)
             }
+        case .related(let file):
+            let folder = (file.path as NSString).deletingLastPathComponent
+            ItemRow(name: (file.path as NSString).lastPathComponent, detail: "\(file.role.rawValue) · \(folder)", isSelected: isSelected) {
+                FileIcon(name: file.path)
+            }
         case .line(let line):
             ItemRow(name: String(localized: "Line \(line)"), detail: model.selected?.name ?? "", isSelected: isSelected) {
                 Image(systemName: "arrow.right.to.line").foregroundStyle(.secondary)
@@ -136,14 +150,14 @@ struct OpenQuickly: View {
     // MARK: Finding
 
     private func findFiles() async {
-        guard let index, !query.hasPrefix("@"), !query.hasPrefix(":") else { return files = [] }
+        guard let index, !query.hasPrefix("@"), !query.hasPrefix(":"), !query.hasPrefix("~") else { return files = [] }
         // `page.tsx:12` is a file and a line.
         let found = await Self.search(FileReference.splitLine(from: query).name, in: index)
         if !Task.isCancelled { files = found }
     }
 
     private func findSymbols() async {
-        if query.hasPrefix(":") { return symbols = [] }
+        if query.hasPrefix(":") || query.hasPrefix("~") { return symbols = [] }
         if query.hasPrefix("@") {
             if ownSymbols == nil, let document = model.selectedDocument { ownSymbols = await model.intelligence?.symbols(in: document) ?? [] }
             let text = query.dropFirst().lowercased()
@@ -189,6 +203,8 @@ struct OpenQuickly: View {
             } else {
                 model.open(folder.appending(path: path, directoryHint: .notDirectory))
             }
+        case .related(let file):
+            model.open(folder.appending(path: file.path, directoryHint: .notDirectory))
         case .symbol(let symbol):
             if let url = symbol.url ?? model.selectedDocument?.url { model.go(to: Location(url: url, range: symbol.range)) }
         case .line(let line):

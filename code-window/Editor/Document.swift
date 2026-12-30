@@ -272,6 +272,35 @@ final class Document: Identifiable {
             if let placeToShow { show(placeToShow) }
             placeToShow = nil
             intelligence?.didOpen(self)
+            checkModelfile(after: .zero)
+        }
+    }
+
+    @ObservationIgnored private var modelfileCheck: Task<Void, Never>?
+
+    /// A Modelfile has no language server; it's checked here as it's typed.
+    private func checkModelfile(after delay: Duration) {
+        guard language == .modelfile else { return }
+        modelfileCheck?.cancel()
+        modelfileCheck = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, let editor else { return }
+            let folder = url.deletingLastPathComponent()
+            let scan = Modelfile.scan(editor.text)
+            var found = scan.problems.map { ($0.range, $0.isError, $0.message) }
+            for (path, range) in scan.paths {
+                let file = path.hasPrefix("/") ? URL(filePath: path) : path.hasPrefix("~")
+                    ? URL(filePath: (path as NSString).expandingTildeInPath) : folder.appending(path: path)
+                if !FileManager.default.fileExists(atPath: file.plainPath) { found.append((range, true, String(localized: "No file at this path"))) }
+            }
+            problems = found.sorted { $0.0.location < $1.0.location }.map { range, isError, message in
+                Problem(
+                    range: range, severity: isError ? .error : .warning, message: message, source: "Modelfile",
+                    isUnused: false, kind: nil,
+                    diagnostic: Diagnostic(message: message, code: "modelfile", range: PositionRange(
+                        start: editor.position(range.location), end: editor.position(NSMaxRange(range)))))
+            }
+            for editor in editors { editor.problemsDidChange() }
         }
     }
 
@@ -296,7 +325,7 @@ final class Document: Identifiable {
         }
 
         let firstLine = String(text.prefix { !$0.isNewline }.prefix(200))
-        let language = SourceLanguage(fileName: url.lastPathComponent, firstLine: firstLine)
+        let language = SourceLanguage(fileName: url.lastPathComponent, text: text)
         var longest = 0, current = 0
         for byte in data {
             if byte == 10 { longest = max(longest, current); current = 0 } else { current += 1 }
@@ -363,6 +392,7 @@ final class Document: Identifiable {
     /// Called by the editor after every change to the text.
     func textDidChange(length: Int) {
         changeCount += 1
+        checkModelfile(after: .milliseconds(200))
         if committed != nil { compare(after: .milliseconds(250)) }
         // Only text of the same length can be the saved text again.
         let dirty = length != savedLength || editor?.text.hashValue != savedHash

@@ -181,7 +181,9 @@ final class ProjectChecker {
 
     /// The TypeScript that the project installed, for this folder or one above.
     private static func compiler(from directory: URL, project: URL) -> String? {
-        installed("typescript/bin/tsc", from: directory, project: project)
+        // Some projects keep the native compiler beside the older one.
+        installed("@typescript/native/bin/tsc", from: directory, project: project)
+            ?? installed("typescript/bin/tsc", from: directory, project: project)
     }
 
     /// A file in the nearest `node_modules` that has it.
