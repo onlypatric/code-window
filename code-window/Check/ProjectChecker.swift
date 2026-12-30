@@ -89,7 +89,10 @@ final class ProjectChecker {
             let arguments = ["-p", "tsconfig.json", "--noEmit", "--pretty", "false", "--incremental", "false"]
             // The project's own compiler agrees with its build.
             let script: Script
-            if let compiler = Self.compiler(from: directory, project: folder) {
+            if let native = Self.nativeCompiler(from: directory, project: folder) {
+                // Run directly: its launcher script fails on older Node.
+                script = Script(executable: native, arguments: arguments, directory: directory, title: "tsc")
+            } else if let compiler = Self.compiler(from: directory, project: folder) {
                 script = Script(executable: "/usr/bin/env", arguments: ["node", compiler] + arguments, directory: directory, title: "tsc")
             } else if let command = tools.command(for: .typescript, project: folder) {
                 script = Script(executable: command.executable.plainPath, arguments: arguments, directory: directory, title: "tsc")
@@ -127,7 +130,7 @@ final class ProjectChecker {
                 notes.append(String(localized: "ESLint is set up but not installed. Run npm install."))
                 break
             }
-            let script = Script(executable: "/usr/bin/env", arguments: ["node", linter, ".", "-f", "json"], directory: directory, title: "eslint")
+            let script = Script(executable: "/usr/bin/env", arguments: ["node", linter, ".", "-f", "json", "--ignore-pattern", "**/.next*/**"], directory: directory, title: "eslint")
             await collect(script, environment, .eslint, in: part, into: &found, notes: &notes)
             if Task.isCancelled { return }
         }
@@ -145,10 +148,23 @@ final class ProjectChecker {
         let undefined = Set(found.filter { $0.code == "unresolved-reference" }.map { "\($0.path):\($0.line):\($0.column)" })
         found.removeAll { $0.code == "F821" && undefined.contains("\($0.path):\($0.line):\($0.column)") }
         found = found.map { $0.relative(to: folder.plainPath) }
+        // A compiler includes generated types; what git leaves out isn't yours.
+        found.removeAll { BuildOutput.contains($0.path) }
+        let ignored = await Self.ignored(Set(found.map(\.path)), in: folder, environment: environment)
+        found.removeAll { ignored.contains($0.path) }
         problems = Array(Set(found)).sorted { ($0.path, $0.line, $0.column) < ($1.path, $1.line, $1.column) }
         self.notes = notes
         isChecking = false
         hasChecked = true
+    }
+
+    /// Which of some files `.gitignore` leaves out. None without a repository.
+    private static func ignored(_ paths: Set<String>, in folder: URL, environment: [String: String]) async -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let output = await TextFilter.run(
+            paths.joined(separator: "\0"), through: URL(filePath: "/usr/bin/env"), ["git", "check-ignore", "--stdin", "-z"],
+            in: folder, environment: environment, allowsFailure: true)
+        return Set((output ?? "").split(separator: "\0").map(String.init))
     }
 
     private func collect(
@@ -179,11 +195,19 @@ final class ProjectChecker {
         }
     }
 
+    /// TypeScript 7's program, when the project installed it.
+    private static func nativeCompiler(from directory: URL, project: URL) -> String? {
+        #if arch(arm64)
+        let architecture = "arm64"
+        #else
+        let architecture = "x64"
+        #endif
+        return installed("@typescript/typescript-darwin-\(architecture)/lib/tsc", from: directory, project: project)
+    }
+
     /// The TypeScript that the project installed, for this folder or one above.
     private static func compiler(from directory: URL, project: URL) -> String? {
-        // Some projects keep the native compiler beside the older one.
-        installed("@typescript/native/bin/tsc", from: directory, project: project)
-            ?? installed("typescript/bin/tsc", from: directory, project: project)
+        installed("typescript/bin/tsc", from: directory, project: project)
     }
 
     /// A file in the nearest `node_modules` that has it.

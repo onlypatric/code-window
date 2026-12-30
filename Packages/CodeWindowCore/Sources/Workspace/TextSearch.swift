@@ -53,6 +53,14 @@ public enum TextSearch {
         public init() {}
     }
 
+    /// The text with every match replaced. With a regular expression `$1` and
+    /// the like stand for its groups; otherwise the replacement is taken as is.
+    public static func replacing(_ text: String, _ query: Query, with replacement: String) -> String {
+        guard !query.text.isEmpty, let expression = query.expression else { return text }
+        let template = query.isRegex ? replacement : NSRegularExpression.escapedTemplate(for: replacement)
+        return expression.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: text.utf16.count), withTemplate: template)
+    }
+
     /// Bigger files are skipped. They're rarely written by hand.
     static let largestFile = 3_000_000
 

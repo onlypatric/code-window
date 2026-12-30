@@ -51,6 +51,11 @@ struct OpenQuickly: View {
             let text = query.dropFirst().lowercased()
             return related.filter { text.isEmpty || $0.path.lowercased().contains(text) || $0.role.rawValue.lowercased().contains(text) }.map { .related($0) }
         }
+        // With nothing typed, the files you were just in; Return goes back.
+        if query.isEmpty {
+            return model.recentFiles.filter { $0 != model.selectedDocument?.url && $0.isInside(folder) }
+                .map { .file(model.relativePath(of: $0)) }
+        }
         // A few files first, so symbols are in view too.
         let first = files.prefix(6).map { Item.file($0.path) }, rest = files.dropFirst(6).map { Item.file($0.path) }
         return first + symbols.map { .symbol($0) } + rest

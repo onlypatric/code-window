@@ -161,6 +161,10 @@ struct EditorCommands: Commands {
                 Divider()
                 LineButton("Indent", .indent, nil, model: model)
                 LineButton("Outdent", .outdent, nil, model: model)
+                Divider()
+                LineButton("Sort Lines", .sortLines, nil, model: model)
+                LineButton("Make Uppercase", .upperCase, nil, model: model)
+                LineButton("Make Lowercase", .lowerCase, nil, model: model)
             }
         }
     }

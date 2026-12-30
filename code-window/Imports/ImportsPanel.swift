@@ -207,6 +207,13 @@ private struct ImportedFileRow: View {
         }
         .buttonStyle(.plain)
         .help(Text(verbatim: path))
+        .contextMenu {
+            if let url = window.folder?.appending(path: path, directoryHint: .notDirectory) {
+                Button("Reveal in Explorer") { window.reveal(url) }
+                Button("Copy Relative Path") { window.copy(path) }
+                Button("Move to Trash", role: .destructive) { window.moveToTrash(url) }
+            }
+        }
     }
 
     private func open() {

@@ -82,7 +82,8 @@ web.
 - [x] Reopen closed tab (⇧⌘T)
 - [x] A list of recent folders
 - [x] Restore tabs, panes and cursor after relaunch, and reopen the last folder
-- [ ] Replace in folder, with a preview
+- [x] Replace in folder, one file or all
+- [ ] Show each replacement before it is made
 - [x] Breadcrumb of folder and symbol above the editor
 - [x] Outline of the file in the sidebar
 - [x] ⌃Tab to the most recently used tab

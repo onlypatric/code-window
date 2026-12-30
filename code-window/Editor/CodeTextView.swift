@@ -536,11 +536,35 @@ final class CodeTextView: NSTextView {
         case .join: rules.joinLines(in: text, selection: selection)
         case .indent: rules.indentLines(in: text, selection: selection)
         case .outdent: rules.outdent(in: text, selection: selection)
+        case .sortLines, .upperCase, .lowerCase: rewrite(command, selection)
         // These only move cursors, and were done above.
         case .nextOccurrence, .allOccurrences, .cursorAbove, .cursorBelow: nil
         }
         if !perform(change) { NSSound.beep() }
         breakUndoCoalescing()
+    }
+
+    /// Sorts the selected lines, or changes the case of the selection or of
+    /// the word at the cursor.
+    private func rewrite(_ command: LineCommand, _ selection: NSRange) -> TypingChange? {
+        var range = selection
+        if command == .sortLines {
+            guard range.length > 0 else { return nil }
+            range = contents.lineRange(for: range)
+        } else if range.length == 0 {
+            range = selectionRange(forProposedRange: range, granularity: .selectByWord)
+        }
+        let text = contents.substring(with: range)
+        let new: String
+        switch command {
+        case .upperCase: new = text.uppercased()
+        case .lowerCase: new = text.lowercased()
+        default:
+            let ending = rules.lineEnding, ends = text.hasSuffix(ending)
+            let lines = text.components(separatedBy: ending).dropLast(ends ? 1 : 0)
+            new = lines.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.joined(separator: ending) + (ends ? ending : "")
+        }
+        return TypingChange(edit: TextEdit(range: range, replacement: new), selection: NSRange(location: range.location, length: new.utf16.count))
     }
 
     /// Marks copied text as whole lines, so pasting puts it above the cursor's.
@@ -606,6 +630,7 @@ final class CodeTextView: NSTextView {
 /// The commands that work on whole lines.
 enum LineCommand {
     case moveUp, moveDown, copyUp, copyDown, delete, insertBelow, insertAbove, join, indent, outdent
+    case sortLines, upperCase, lowerCase
     case nextOccurrence, allOccurrences, cursorAbove, cursorBelow
 
     /// The command for a key press, as in VS Code.

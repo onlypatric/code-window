@@ -17,6 +17,14 @@ final class FileNode: Identifiable {
 
     var id: URL { item.url }
 
+    /// Opens the folders on the way to a file, so its row exists.
+    func reveal(_ url: URL) async {
+        guard url.isInside(item.url) else { return }
+        if children == nil { await load() }
+        isExpanded = true
+        await children?.first { $0.item.isDirectory && url.isInside($0.item.url) }?.reveal(url)
+    }
+
     /// Which names are left out, shared by the whole tree.
     final class Filter {
         var hidden = FileItem.namesHiddenByDefault

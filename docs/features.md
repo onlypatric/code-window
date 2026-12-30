@@ -319,6 +319,21 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - In Review, Mark Reviewed remembers the current commit. From then on the list
   and the change bars show everything after it, committed or not.
 
+## Everyday conveniences
+
+- Right-click a tab to close others or the saved ones, reveal the file in the
+  explorer or Finder, or copy its path.
+- Go to File with nothing typed lists the files you were just in; Return goes
+  back to the last one.
+- Search has a replace field: replace one file or every result. Open files can
+  be undone; others are written straight away.
+- Edit ▸ Lines sorts the selected lines and changes case.
+- Settings ▸ Saving can save everything when you switch to another app, so an
+  agent reads what you see.
+- The project check leaves out build output and whatever `.gitignore` does.
+- Nothing Imports, in the import tree, doesn't list files that a configuration
+  names, such as a test setup.
+
 ## Ollama Modelfiles
 
 Files named `Modelfile` or `*.modelfile`, and `*.template` files that start like

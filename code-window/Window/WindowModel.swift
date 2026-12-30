@@ -94,6 +94,77 @@ final class WindowModel {
     /// Files whose tabs were closed, the latest last.
     @ObservationIgnored private var closedFiles: [URL] = []
 
+    /// Files looked at, the latest first.
+    @ObservationIgnored private(set) var recentFiles: [URL] = []
+
+    func remember(_ url: URL) {
+        recentFiles = Array(([url] + recentFiles.filter { $0 != url }).prefix(12))
+    }
+
+    /// The file to scroll the explorer to.
+    var revealed: URL?
+
+    /// Shows a file where it is in the explorer.
+    func reveal(_ url: URL) {
+        guard let root, url.isInside(root.item.url) else { return NSSound.beep() }
+        show(.files)
+        Task {
+            await root.reveal(url)
+            explorerSelection = url
+            revealed = url
+        }
+    }
+
+    func closeOthers(than tab: Tab) {
+        for other in pane(containing: tab.id)?.tabs ?? [] where other.id != tab.id { requestCloseIfSafe(other) }
+    }
+
+    func closeSaved(in tab: Tab) {
+        for other in pane(containing: tab.id)?.tabs ?? [] where other.document != nil { requestCloseIfSafe(other) }
+    }
+
+    /// Closes it unless that would lose edits or stop a program.
+    private func requestCloseIfSafe(_ tab: Tab) {
+        if tab.document?.isDirty != true, tab.terminal?.isBusy != true { close(tab) }
+    }
+
+    /// Everything with unsaved edits, as when you go to another app.
+    func saveOnLeaving() {
+        for document in documents where document.isDirty { _ = save(document) }
+    }
+
+    // MARK: Replacing in the folder
+
+    /// Replaces in files, given by their paths in the folder. Open ones change
+    /// in the editor, where it can be undone.
+    func replace(_ query: TextSearch.Query, with replacement: String, in paths: [String]) {
+        guard let folder else { return }
+        var failed: [String] = []
+        for path in paths {
+            let url = folder.appending(path: path, directoryHint: .notDirectory)
+            if let document = documents.first(where: { $0.url == url }), let editor = document.editor, editor.textView.isEditable {
+                let new = TextSearch.replacing(editor.text, query, with: replacement)
+                guard new != editor.text else { continue }
+                let wasClean = !document.isDirty
+                let whole = PositionRange(start: editor.position(0), end: editor.position(editor.textView.characters.length))
+                editor.apply([Edit(range: whole, newText: new)])
+                if wasClean { _ = save(document) }
+            } else {
+                do {
+                    guard let (text, encoding) = Document.Encoding.read(try Data(contentsOf: url)) else { continue }
+                    let new = TextSearch.replacing(text, query, with: replacement)
+                    guard new != text else { continue }
+                    guard let data = encoding.data(new) else { failed.append(path); continue }
+                    try data.write(to: url)
+                } catch {
+                    failed.append(path)
+                }
+            }
+        }
+        if !failed.isEmpty { errorMessage = String(localized: "Not replaced in \(failed.joined(separator: ", "))") }
+        search.filesDidChange()
+    }
+
     func reopenClosedTab() {
         while let url = closedFiles.popLast() {
             if !documents.contains(where: { $0.url == url }), FileManager.default.fileExists(atPath: url.plainPath) {
@@ -1342,6 +1413,7 @@ final class WindowModel {
 
     /// Selects a tab and puts the keyboard in it.
     func activate(_ tab: Tab) {
+        if let url = tab.document?.url { remember(url) }
         select(tab)
         focusID = tab.takeKeyboard() ? nil : tab.id
     }

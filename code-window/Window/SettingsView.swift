@@ -49,9 +49,12 @@ private struct EditorPane: View {
 }
 
 private struct SavingPane: View {
+    @AppStorage("saveOnLeaving") private var savesOnLeaving = false
+
     var body: some View {
         let settings = EditorSettings.shared
         Form {
+            Toggle("Save when switching to another app", isOn: $savesOnLeaving)
             Toggle("Trim trailing spaces", isOn: settings.binding(\.trimOnSave))
             Toggle("End with a newline", isOn: settings.binding(\.finalNewline))
             Toggle("Format Python with Ruff", isOn: settings.binding(\.formatPythonOnSave))

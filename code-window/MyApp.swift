@@ -30,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// In case the app ends without a chance to save then.
     func applicationWillResignActive(_ notification: Notification) {
+        // So an agent in another app reads what you see.
+        if UserDefaults.standard.bool(forKey: "saveOnLeaving") { WindowModel.all.forEach { $0.saveOnLeaving() } }
         WindowModel.all.forEach { $0.saveSession() }
     }
 

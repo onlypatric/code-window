@@ -34,6 +34,11 @@ struct FileExplorer: View {
             .environment(\.sidebarRowSize, .small)
             .environment(\.gitMarks, model.git?.marks ?? [:])
             .environment(\.problemMarks, model.problemMarks)
+            .onChange(of: model.revealed) { _, url in
+                guard let url else { return }
+                proxy.scrollTo(url, anchor: .center)
+                model.revealed = nil
+            }
             .onChange(of: model.renaming) { _, url in
                 // A row out of view doesn't exist, and couldn't take the keyboard.
                 if let url { proxy.scrollTo(url) }

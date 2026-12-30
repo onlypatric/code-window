@@ -1,5 +1,6 @@
 import LanguageClient
 import SwiftUI
+import Workspace
 import Syntax
 
 /// The open files and terminals, with details of the selected one at the end.
@@ -79,6 +80,9 @@ private struct TabSlot: View {
                     isPreview: model.previewID == tab.id, problem: worstProblem(of: content), model: model)
             }
         }
+        .contextMenu {
+            if let content = model.tab(for: tab.id) { TabMenu(tab: content, model: model) }
+        }
         .background { FrameReporter { [anchors = model.anchors, id = tab.id] in anchors.tabs.setObject($0, forKey: id as NSUUID) } }
     }
 
@@ -104,6 +108,24 @@ private struct TabSlot: View {
         case .preview: "eye"
         case .api: "network"
         case .running: "gauge.with.dots.needle.33percent"
+        }
+    }
+}
+
+private struct TabMenu: View {
+    let tab: Tab
+    let model: WindowModel
+
+    var body: some View {
+        Button("Close") { model.requestClose(tab) }
+        Button("Close Others") { model.closeOthers(than: tab) }
+        Button("Close Saved") { model.closeSaved(in: tab) }
+        if let url = tab.document?.url {
+            Divider()
+            Button("Reveal in Explorer") { model.reveal(url) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Copy Relative Path") { model.copy(model.relativePath(of: url)) }
+            Button("Copy Path") { model.copy(url.plainPath) }
         }
     }
 }

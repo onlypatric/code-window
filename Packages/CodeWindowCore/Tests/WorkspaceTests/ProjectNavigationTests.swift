@@ -55,4 +55,28 @@ struct ProjectNavigationTests {
         #expect(ProjectNavigation.testName(at: 5, in: text) == "cart")
         #expect(ProjectNavigation.testName(at: 0, in: text) == "cart")
     }
+
+    @Test func replacesAsWrittenOrWithGroups() {
+        var query = TextSearch.Query(text: "a.b")
+        #expect(TextSearch.replacing("a.b axb A.B", query, with: "$1") == "$1 axb $1")
+        query = TextSearch.Query(text: "(\\w+)=(\\d)", isRegex: true)
+        #expect(TextSearch.replacing("x=1 y=2", query, with: "$2:$1") == "1:x 2:y")
+    }
+
+    @Test func leavesOutWhatToolsWrite() {
+        #expect(BuildOutput.contains(".next/types/validator.ts"))
+        #expect(BuildOutput.contains("web/.next-check/a.ts"))
+        #expect(!BuildOutput.contains("app/next.config.ts"))
+        #expect(!BuildOutput.contains("build/steps.ts"))
+    }
+
+    @Test func countsAFileNamedByAConfigurationAsUsed() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"export default { setup: ["./test/polyfills.ts"], alias: path.resolve("test/stub.ts") }"#.utf8)
+            .write(to: folder.appending(path: "vitest.config.ts"))
+        let graph = ImportGraph(root: folder, paths: ["vitest.config.ts", "test/polyfills.ts", "test/stub.ts", "test/old.ts"]) { _ in [] }
+        #expect(graph.unused == ["test/old.ts"])
+    }
 }

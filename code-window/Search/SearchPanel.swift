@@ -6,6 +6,9 @@ struct SearchPanel: View {
     let window: WindowModel
     @Bindable var model: SearchModel
     @FocusState private var isFocused: Bool
+    @State private var replacement = ""
+    @State private var isReplacing = false
+    @State private var isConfirming = false
 
     var body: some View {
         if let references = model.references {
@@ -38,17 +41,39 @@ struct SearchPanel: View {
                     OptionButton("Match Case", symbol: "textformat", isOn: $model.query.matchesCase)
                     OptionButton("Whole Words", symbol: "text.word.spacing", isOn: $model.query.wholeWords)
                     OptionButton("Regular Expression", symbol: "asterisk", isOn: $model.query.isRegex)
+                    OptionButton("Replace", symbol: "arrow.2.squarepath", isOn: $isReplacing)
                     Spacer()
                     Text(verbatim: summary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
+                if isReplacing {
+                    HStack(spacing: 4) {
+                        TextField("Replace with", text: $replacement)
+                            .textFieldStyle(.roundedBorder)
+                        Button("All") { isConfirming = true }
+                            .help("Replace every result")
+                            // A list that was cut short doesn't show what would change.
+                            .disabled(model.searched != model.query || model.results.count == 0 || model.results.isCut)
+                    }
+                }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            SearchResults(window: window, model: model, results: model.results)
+            SearchResults(
+                window: window, model: model, results: model.results,
+                replace: isReplacing && model.searched == model.query ? { window.replace(model.query, with: replacement, in: [$0]) } : nil)
+        }
+        .confirmationDialog(
+            "Replace \(model.results.count) results in \(model.results.files.count) files?", isPresented: $isConfirming
+        ) {
+            Button("Replace All", role: .destructive) {
+                window.replace(model.query, with: replacement, in: model.results.files.map(\.path))
+            }
+        } message: {
+            Text("Files that aren’t open are written straight away. Git can bring them back if they were committed.")
         }
         .onAppear { isFocused = true }
         .onChange(of: model.focusRequests) { isFocused = true }
@@ -89,6 +114,8 @@ private struct SearchResults: View {
     let window: WindowModel
     @Bindable var model: SearchModel
     let results: TextSearch.Results
+    /// Set while replacing, to do one file.
+    var replace: ((String) -> Void)?
 
     var body: some View {
         List {
@@ -98,7 +125,15 @@ private struct SearchResults: View {
                         MatchRow(match: match) { open(file, match) }
                     }
                 } label: {
-                    FileHeader(path: file.path, count: file.matches.count)
+                    HStack(spacing: 4) {
+                        FileHeader(path: file.path, count: file.matches.count)
+                        if let replace {
+                            Button("Replace in This File", systemImage: "arrow.2.squarepath") { replace(file.path) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.plain)
+                                .help("Replace in this file")
+                        }
+                    }
                 }
             }
         }

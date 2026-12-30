@@ -99,7 +99,9 @@ public struct ImportGraph: Sendable {
         }
         routes.sort { ($0.address, $0.path) < ($1.address, $1.path) }
         let pages = Set(routes.map(\.path))
-        unused = code.filter { importers[$0] == nil && !pages.contains($0) && !started.contains($0) }
+        let candidates = code.filter { importers[$0] == nil && !pages.contains($0) && !started.contains($0) }
+        let named = Self.namedInSettings(candidates, known: known, root: root)
+        unused = candidates.filter { !named.contains($0) }
         cycles = Self.cycles(in: imports, files: code)
     }
 
@@ -110,6 +112,29 @@ public struct ImportGraph: Sendable {
             for importer in importers[file] ?? [] where seen.insert(importer).inserted { queue.append(importer) }
         }
         return routes.filter { seen.contains($0.path) }
+    }
+
+    /// Files that a configuration names, such as a test setup, are used even
+    /// though nothing imports them.
+    private static func namedInSettings(_ files: [String], known: Set<String>, root: URL) -> Set<String> {
+        var found: Set<String> = []
+        for setting in known {
+            let name = (setting as NSString).lastPathComponent
+            guard name == "package.json" || name.contains(".config.") || name.hasPrefix("tsconfig"),
+                  let text = try? String(contentsOf: root.appending(path: setting), encoding: .utf8)
+            else { continue }
+            // Paths in it are meant from its own folder.
+            let folder = (setting as NSString).deletingLastPathComponent
+            let prefix = folder.isEmpty ? "" : folder + "/"
+            for file in files where file.hasPrefix(prefix) && !found.contains(file) {
+                let path = String(file.dropFirst(prefix.count)), bare = (path as NSString).deletingPathExtension
+                let named = [path, bare].contains { written in
+                    ["\"", "'", "`", "./", " "].contains { text.contains($0 + written + "\"") || text.contains($0 + written + "'") }
+                }
+                if named { found.insert(file) }
+            }
+        }
+        return found
     }
 
     // MARK: Next.js
