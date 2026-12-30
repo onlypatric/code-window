@@ -63,3 +63,13 @@ struct ModelfileTests {
         #expect(Modelfile.modelName(fileName: ".my file", text: "") == "my-file")
     }
 }
+
+struct ModelfileValueTests {
+    @Test func offersInstalledModelsAndValues() {
+        let models = ["library/tiny:1b", "other:latest"]
+        #expect(Modelfile.completions(in: "FROM tin", at: 8, models: models).items.map(\.text) == ["library/tiny:1b"])
+        #expect(Modelfile.completions(in: "FROM ", at: 5, models: models).items.count == 2)
+        #expect(Modelfile.completions(in: "PARAMETER use_mmap ", at: 19).items.map(\.text) == ["true", "false"])
+        #expect(Modelfile.completions(in: "PARAMETER stop ", at: 15).items.isEmpty)
+    }
+}

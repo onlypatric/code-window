@@ -84,12 +84,17 @@ final class CompletionController {
     /// Instructions, parameters and roles, from the editor itself.
     private func completeModelfile(isByHand: Bool = false) -> Bool {
         guard editor.document?.language == .modelfile else { return false }
-        let found = Modelfile.completions(in: textView.string, at: caret)
+        InstalledModels.shared.refreshIfOld()
+        let found = Modelfile.completions(in: textView.string, at: caret, models: InstalledModels.shared.names)
         start = found.start
         let typed = (textView.string as NSString).substring(with: NSRange(location: start, length: caret - start))
         task?.cancel()
         // Only when asked for, on an empty word.
-        guard !found.items.isEmpty, found.items.map(\.text) != [typed], !typed.isEmpty || isByHand,
+        // Right after an instruction that takes a known value, the list is worth seeing.
+        let before = (textView.string as NSString).substring(to: start)
+        let invites = before.hasSuffix(" ") && ["FROM", "PARAMETER", "MESSAGE"].contains(
+            before.split(whereSeparator: \.isNewline).last?.trimmingCharacters(in: .whitespaces).uppercased() ?? "")
+        guard !found.items.isEmpty, found.items.map(\.text) != [typed], !typed.isEmpty || isByHand || invites,
               let place = textView.rect(of: start) else {
             hide()
             return true
@@ -359,5 +364,22 @@ struct SymbolIcon: View {
             .frame(width: 15, height: 15)
             .background(color.gradient, in: .rect(cornerRadius: 4))
             .accessibilityHidden(true)
+    }
+}
+
+/// The models Ollama has on this Mac, for completing `FROM`.
+final class InstalledModels {
+    static let shared = InstalledModels()
+
+    private(set) var names: [String] = []
+    private var asked: ContinuousClock.Instant?
+
+    /// Asks Ollama again if it was a while ago. The answer is for next time.
+    func refreshIfOld() {
+        if let asked, asked.duration(to: .now) < .seconds(30) { return }
+        asked = .now
+        Task {
+            if let found = try? await ModelClient(server: .ollama).models() { names = found.map(\.name) }
+        }
     }
 }

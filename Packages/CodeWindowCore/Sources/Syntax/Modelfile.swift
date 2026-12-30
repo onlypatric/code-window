@@ -353,9 +353,26 @@ public enum Modelfile {
 
     // MARK: Typing
 
+    /// Values worth offering. Text has none.
+    private static func values(of parameter: Parameter) -> [String] {
+        switch parameter.name {
+        case "num_ctx": ["4096", "8192", "16384", "32768", "65536", "131072"]
+        case "temperature": ["0", "0.2", "0.7", "0.8", "1"]
+        case "top_p": ["0.9", "0.95", "1"]
+        case "top_k": ["20", "40", "100"]
+        case "min_p": ["0", "0.05", "0.1"]
+        case "repeat_penalty": ["1", "1.1", "1.2"]
+        case "repeat_last_n": ["64", "256", "-1"]
+        case "num_predict": ["-1", "512", "2048", "8192"]
+        default: parameter.kind == .boolean ? ["true", "false"] : []
+        }
+    }
+
     /// What can be written where the cursor is: the start of the word being
     /// typed, in UTF-16, and the choices with what they mean.
-    public static func completions(in string: String, at cursor: Int) -> (start: Int, items: [(text: String, detail: String)]) {
+    public static func completions(
+        in string: String, at cursor: Int, models: [String] = []
+    ) -> (start: Int, items: [(text: String, detail: String)]) {
         let text = string as NSString
         let cursor = min(cursor, text.length)
         let line = text.lineRange(for: NSRange(location: cursor, length: 0))
@@ -375,6 +392,13 @@ public enum Modelfile {
         }
         if words.count == 1, words[0].uppercased() == "PARAMETER" {
             return (start, parameters.filter { $0.name.hasPrefix(word) }.map { ($0.name, $0.help) })
+        }
+        if words.count == 1, words[0].uppercased() == "FROM" {
+            // Anywhere in the name, as they're long: `qwen` finds `library/qwen:4b`.
+            return (start, models.filter { word.isEmpty || $0.localizedCaseInsensitiveContains(word) }.map { ($0, "Installed model") })
+        }
+        if words.count == 2, words[0].uppercased() == "PARAMETER", let parameter = parameters.first(where: { $0.name == words[1] }) {
+            return (start, values(of: parameter).filter { $0.hasPrefix(word) }.map { ($0, "") })
         }
         if words.count == 1, words[0].uppercased() == "MESSAGE" {
             return (start, roles.filter { $0.hasPrefix(word) }.map { ($0, "") })
