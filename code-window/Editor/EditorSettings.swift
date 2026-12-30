@@ -92,7 +92,7 @@ final class EditorSettings {
             case .file(let document): for editor in document.editors { editor.apply(font: font) }
             case .mirror: break
             case .terminal(let session): session.view.font = font
-            case .git, .preview, .running, .api: break
+            case .git, .preview, .running, .api, .chat: break
             }
         }
     }

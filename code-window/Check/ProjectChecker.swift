@@ -58,6 +58,9 @@ final class ProjectChecker {
         }
     }
 
+    /// Waits for the check that's running.
+    func finished() async { await task?.value }
+
     func stop() {
         task?.cancel()
         process?.stop()

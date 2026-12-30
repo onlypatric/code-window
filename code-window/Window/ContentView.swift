@@ -252,7 +252,7 @@ private struct WindowDialogs: ViewModifier {
                         if model.save(document) { model.close(tab) }
                     }
                     Button("Don’t Save", role: .destructive) { model.close(tab) }
-                case .mirror, .terminal, .git, .preview, .running, .api:
+                case .mirror, .terminal, .git, .preview, .running, .api, .chat:
                     Button("Close", role: .destructive) { model.close(tab) }
                 }
                 Button("Cancel", role: .cancel) {}

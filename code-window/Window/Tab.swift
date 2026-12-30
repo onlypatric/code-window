@@ -2,6 +2,7 @@ import AppKit
 import GitClient
 import Observation
 import SwiftUI
+import Workspace
 
 /// One tab: a file, a terminal, or Git. All are selected, moved and closed
 /// the same way; only what they show differs.
@@ -13,6 +14,7 @@ enum Tab: Identifiable {
     case preview(PreviewModel)
     case running(RunningModel)
     case api(APIModel)
+    case chat(ChatModel)
 
     var id: UUID {
         switch self {
@@ -23,6 +25,7 @@ enum Tab: Identifiable {
         case .preview(let model): model.id
         case .running(let model): model.id
         case .api(let model): model.id
+        case .chat(let model): model.id
         }
     }
 
@@ -44,6 +47,7 @@ enum Tab: Identifiable {
         case .preview(let model): model.name
         case .running: String(localized: "What’s Running")
         case .api(let model): model.name
+        case .chat: String(localized: "Chat")
         }
     }
 
@@ -57,6 +61,7 @@ enum Tab: Identifiable {
         case .preview(let model): model.file?.path(percentEncoded: false) ?? model.address
         case .running: ""
         case .api(let model): model.source
+        case .chat(let model): model.session.model
         }
     }
 
@@ -66,7 +71,7 @@ enum Tab: Identifiable {
         case .file(let document): document.showsRichText ? document.richMarkdown(id).webView : document.source?.textView
         case .mirror(let mirror): mirror.document.showsRichText ? mirror.document.richMarkdown(id).webView : mirror.editor.textView
         case .terminal(let session): session.view
-        case .git, .preview, .running, .api: nil
+        case .git, .preview, .running, .api, .chat: nil
         }
     }
 
@@ -95,7 +100,7 @@ enum Tab: Identifiable {
             default: break
             }
         case .terminal(let session): session.view.performTextFinderAction(sender)
-        case .git, .preview, .running, .api: break
+        case .git, .preview, .running, .api, .chat: break
         }
     }
 }

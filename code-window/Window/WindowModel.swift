@@ -886,6 +886,21 @@ final class WindowModel {
             && OpenAPI.isSchema(document.editor?.text ?? "")
     }
 
+    // MARK: Chat
+
+    /// Goes to this window's chat, or starts one beside what you're reading.
+    var lastFile: Document? { lastFileID.flatMap { tab(for: $0) }?.document }
+
+    func openChat() {
+        if let existing = tabs.first(where: { if case .chat = $0 { true } else { false } }) { return show(existing) }
+        openBeside(.chat(ChatModel()), source: selectedID)
+    }
+
+    /// The login shell's variables, for tools that run without a tab.
+    func loginEnvironment() async -> [String: String] {
+        await shellEnvironment?.value ?? ProcessInfo.processInfo.environment
+    }
+
     // MARK: APIs
 
     /// Shows a schema's endpoints, from a file or a server's address.
@@ -1413,7 +1428,7 @@ final class WindowModel {
             lastFileID = tab.id
             mirror.document.focus(mirror.editor)
         case .terminal: lastTerminalID = tab.id
-        case .git, .preview, .running, .api: break
+        case .git, .preview, .running, .api, .chat: break
         }
         let url = tab.document?.url
         if explorerSelection != url { explorerSelection = url }
@@ -1448,7 +1463,7 @@ final class WindowModel {
         case .file(let document): document.isDirty && !hasMirror(of: document)
         case .mirror: false
         case .terminal(let session): session.isBusy
-        case .git, .preview, .running, .api: false
+        case .git, .preview, .running, .api, .chat: false
         }
         if needsAnswer {
             select(tab)
@@ -1463,6 +1478,7 @@ final class WindowModel {
         tab.terminal?.terminate()
         if case .preview(let model) = tab { model.close() }
         if case .api(let model) = tab { model.close() }
+        if case .chat(let model) = tab { model.session.stop() }
         tab.document?.closeRichMarkdown(tab.id)
         if case .mirror(let mirror) = tab {
             mirror.document.removeMirror(mirror.editor)
