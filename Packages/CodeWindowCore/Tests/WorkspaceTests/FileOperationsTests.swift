@@ -3,6 +3,11 @@ import Testing
 import Workspace
 
 struct FileOperationsTests {
+    @Test func leavesOutWhatGoesWithItsFolder() {
+        let urls = ["/p/a/b.txt", "/p/a", "/p/ab", "/p/a/c/d", "/p/z"].map { URL(filePath: $0) }
+        #expect(FileOperations.outermost(urls).map(\.plainPath) == ["/p/a", "/p/ab", "/p/z"])
+    }
+
     private let folder = try! TemporaryFolder()
 
     @Test func newFilesNeverReplaceOldOnes() throws {

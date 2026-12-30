@@ -51,25 +51,43 @@ struct FileExplorer: View {
                 if let url { proxy.scrollTo(url) }
             }
         }
-        .contextMenu {
-            NewItemButtons(model: model, folder: root.item.url)
+        // One menu for the whole list, so it knows about every selected row.
+        .contextMenu(forSelectionType: URL.self) { urls in
+            if urls.count > 1 {
+                SelectionMenu(urls: FileOperations.outermost(urls), model: model)
+            } else if let url = urls.first {
+                FileMenu(url: url, model: model)
+            } else {
+                NewItemButtons(model: model, folder: root.item.url)
+            }
+        } primaryAction: { urls in
+            // A double click keeps the tab that a single click only previews.
+            guard urls.count <= 10 else { return }
+            for url in urls.sorted(by: { $0.plainPath < $1.plainPath }) where model.isFile(url) { model.open(url) }
         }
-        .onChange(of: model.explorerSelection) { _, url in
-            if let url { model.explorerDidSelect(url) }
+        .onChange(of: model.explorerSelection) { _, urls in
+            if urls.count == 1, let url = urls.first { model.explorerDidSelect(url) }
         }
         .background {
             ReturnKey {
-                guard model.renaming == nil, let url = model.explorerSelection else { return false }
+                guard model.renaming == nil, model.explorerSelection.count == 1,
+                      let url = model.explorerSelection.first else { return false }
                 model.renaming = url
                 return true
             } trash: {
-                guard model.renaming == nil, let url = model.explorerSelection else { return false }
-                model.askToTrash(url)
+                guard model.renaming == nil, !model.explorerSelection.isEmpty else { return false }
+                model.askToTrash(model.explorerSelection)
                 return true
             }
         }
         .onDeleteCommand {
-            if let url = model.explorerSelection, model.renaming == nil { model.askToTrash(url) }
+            if model.renaming == nil { model.askToTrash(model.explorerSelection) }
+        }
+        .onCopyCommand {
+            FileOperations.outermost(model.explorerSelection).map { NSItemProvider(object: $0 as NSURL) }
+        }
+        .onPasteCommand(of: [.fileURL]) { _ in
+            model.pasteFiles(DroppedFiles.urls(on: .general))
         }
     }
 }
@@ -119,11 +137,6 @@ private struct FileLabel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
-        // A double click keeps the tab that a single click only previews.
-        .simultaneousGesture(TapGesture(count: 2).onEnded {
-            if !item.isDirectory { model.open(item.url) }
-        })
-        .contextMenu { FileMenu(item: item, model: model) }
         // The real file or folder goes along, so other apps take it too.
         .itemProvider { NSItemProvider(object: item.url as NSURL) }
         // A drop on a file means the folder it's in.
@@ -243,28 +256,53 @@ private struct NewItemButtons: View {
 }
 
 private struct FileMenu: View {
-    let item: FileItem
+    let url: URL
     let model: WindowModel
 
     var body: some View {
-        NewItemButtons(model: model, folder: item.isDirectory ? item.url : item.url.deletingLastPathComponent())
+        let isDirectory = !model.isFile(url)
+        let folder = isDirectory ? url : url.deletingLastPathComponent()
+        NewItemButtons(model: model, folder: folder)
         Divider()
-        Button("Rename") { model.renaming = item.url }
-        Button("Duplicate") { model.duplicate(item.url) }
-        Button("Move to Trash…", role: .destructive) { model.askToTrash(item.url) }
+        Button("Rename") { model.renaming = url }
+        Button("Duplicate") { model.duplicate([url]) }
+        Button("Move to Trash…", role: .destructive) { model.askToTrash([url]) }
         Divider()
-        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
-        Button("New Terminal Here") {
-            model.newTerminal(in: item.isDirectory ? item.url : item.url.deletingLastPathComponent())
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        Button("New Terminal Here") { model.newTerminal(in: folder) }
+        if SourceLanguage(fileName: url.lastPathComponent) == .shell {
+            Button("Make Executable") { model.makeExecutable(url) }
         }
-        if SourceLanguage(fileName: item.name) == .shell {
-            Button("Make Executable") { model.makeExecutable(item.url) }
+        Button("Copy Relative Path") { model.copy(model.relativePath(of: url)) }
+        Button("Copy Path") { model.copy(url.plainPath) }
+    }
+}
+
+/// What can be done to several selected items at once.
+private struct SelectionMenu: View {
+    let urls: [URL]
+    let model: WindowModel
+
+    var body: some View {
+        let files = urls.filter(model.isFile)
+        if !files.isEmpty {
+            Button(files.count == 1 ? "Open File" : "Open \(files.count) Files") { for url in files { model.open(url) } }
+                .disabled(files.count > 20)
         }
-        Button("Copy Relative Path") { model.copy(model.relativePath(of: item.url)) }
-        Button("Copy Path") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(item.url.plainPath, forType: .string)
+        // Only items side by side have an obvious place for the new folder.
+        if Set(urls.map { $0.deletingLastPathComponent().plainPath }).count == 1 {
+            Button("New Folder with \(urls.count) Items") { model.groupInNewFolder(urls) }
         }
+        Divider()
+        Button("Duplicate \(urls.count) Items") { model.duplicate(urls) }
+        Button("Move \(urls.count) Items to Trash…", role: .destructive) { model.askToTrash(urls) }
+        Divider()
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(urls) }
+        if !files.isEmpty, files.allSatisfy({ SourceLanguage(fileName: $0.lastPathComponent) == .shell }) {
+            Button("Make Executable") { for url in files { model.makeExecutable(url) } }
+        }
+        Button("Copy Relative Paths") { model.copy(urls.map { model.relativePath(of: $0) }.joined(separator: "\n")) }
+        Button("Copy Paths") { model.copy(urls.map(\.plainPath).joined(separator: "\n")) }
     }
 }
 

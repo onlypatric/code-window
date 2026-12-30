@@ -334,8 +334,26 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - Settings ▸ Saving can save everything when you switch to another app, so an
   agent reads what you see.
 - The project check leaves out build output and whatever `.gitignore` does.
-- Nothing Imports, in the import tree, doesn't list files that a configuration
+- Not Imported Anywhere, in the import tree, doesn't list files that a configuration
   names, such as a test setup.
+
+## Selecting several files
+
+- In the explorer, ⌘-click adds a file or folder, ⇧-click takes the range, and
+  ⌘A takes every row in sight.
+- A right click then offers: open, a new folder with them (when they're side by
+  side), duplicate, move to Trash, Show in Finder and copying their paths.
+- ⌘⌫ asks once for all of them and lists what goes. Dragging moves them
+  together.
+- ⌘C copies the selected files, and ⌘V copies the clipboard's files into the
+  selected folder, without overwriting anything.
+
+## Empty panes
+
+A pane with nothing open lists Go to File, the terminal, the agent terminal,
+chat and the command palette, each with its keys. A chat or an agent started
+there stays in that pane. The terminal button in the toolbar offers the same
+three in its menu.
 
 ## Working beside an agent
 

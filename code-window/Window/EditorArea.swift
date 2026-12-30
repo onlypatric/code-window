@@ -125,18 +125,49 @@ private struct PaneView: View {
             RunningTab(window: model, model: running)
                 .id(running.id)
         case nil:
-            ContentUnavailableView {
-                Label("No Open Tabs", systemImage: "doc.text")
-            } actions: {
-                if model.paneCount > 1 {
-                    Button("New Terminal") {
-                        model.activate(pane)
-                        model.newTerminal()
-                    }
-                    Button("Close Pane") { model.close(pane) }
-                }
+            EmptyPane(model: model, pane: pane)
+        }
+    }
+}
+
+/// What an empty pane offers, with the keys that do the same.
+private struct EmptyPane: View {
+    let model: WindowModel
+    let pane: Pane
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if model.folder != nil {
+                row("Go to File", "doc.text.magnifyingglass", "⌘P") { model.openQuickly(with: "") }
+            }
+            row("New Terminal", "terminal", "⌘T") { model.newTerminal() }
+            row("Agent Terminal", "sparkles", "⌃⌘T") { model.newAgentTerminal() }
+            row("Chat with a Model", "bubble.left.and.bubble.right", "⌃⌘I") { model.openChat() }
+            row("All Commands", "command", "⇧⌘P") { model.showCommandPalette() }
+            if model.paneCount > 1 {
+                row("Close Pane", "xmark", "⌘W") { model.close(pane) }
             }
         }
+        .frame(width: 260)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func row(_ title: LocalizedStringKey, _ symbol: String, _ keys: String, action: @escaping () -> Void) -> some View {
+        Button {
+            // What opens belongs in the pane that was clicked.
+            model.activate(pane)
+            action()
+        } label: {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                Text(verbatim: keys).foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 5)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
     }
 }
 

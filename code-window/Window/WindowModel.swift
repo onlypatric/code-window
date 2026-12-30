@@ -114,8 +114,9 @@ final class WindowModel {
         guard let root, url.isInside(root.item.url) else { return NSSound.beep() }
         show(.files)
         Task {
-            explorerSelection = await root.reveal(url) ?? url
-            revealed = explorerSelection
+            let row = await root.reveal(url) ?? url
+            explorerSelection = [row]
+            revealed = row
         }
     }
 
@@ -124,7 +125,7 @@ final class WindowModel {
         guard renaming == nil, let url = selectedDocument?.url, let root, let row = await root.reveal(url),
               // Another tab may have come forward meanwhile.
               selectedDocument?.url == url else { return }
-        explorerSelection = row
+        select(inExplorer: row)
         revealed = row
     }
 
@@ -854,7 +855,7 @@ final class WindowModel {
                 node?.isExpanded = true
                 node = node?.children?.first { $0.item.name == part }
             }
-            explorerSelection = node?.item.url ?? folder.appending(path: path)
+            explorerSelection = [node?.item.url ?? folder.appending(path: path)]
         }
     }
 
@@ -1073,7 +1074,9 @@ final class WindowModel {
         }
         let neighbor = [PaneEdge.right, .left, .bottom, .top].lazy
             .compactMap { self.layout.neighbor(of: origin.id, toward: $0) }.first.flatMap { panes[$0] }
-        if let destination = withPreviews ?? neighbor ?? addPane(beside: origin, at: .right) ?? addPane(beside: origin, at: .bottom) {
+        // An empty pane has nothing to sit beside.
+        let empty = origin.tabs.isEmpty ? origin : nil
+        if let destination = empty ?? withPreviews ?? neighbor ?? addPane(beside: origin, at: .right) ?? addPane(beside: origin, at: .bottom) {
             destination.tabs.append(tab)
             destination.selectedID = tab.id
         } else {
@@ -1473,7 +1476,7 @@ final class WindowModel {
         if activePaneID != pane.id { activePaneID = pane.id }
         if zoomedPaneID != nil, zoomedPaneID != pane.id { zoomedPaneID = pane.id }
         guard let tab = pane.selected else {
-            if explorerSelection != nil { explorerSelection = nil }
+            if !explorerSelection.isEmpty { explorerSelection = [] }
             return
         }
         remember(tab.id)
@@ -1491,7 +1494,7 @@ final class WindowModel {
         case .git, .preview, .running, .api, .chat: break
         }
         let url = tab.document?.url
-        if explorerSelection != url { explorerSelection = url }
+        if let url { select(inExplorer: url) } else if !explorerSelection.isEmpty { explorerSelection = [] }
     }
 
     /// Selects a tab and puts the keyboard in it.
@@ -1559,7 +1562,7 @@ final class WindowModel {
         if pane.tabs.isEmpty, panes.count > 1 {
             close(pane)
         } else if wasActive {
-            if let next = pane.selected { activate(next) } else { explorerSelection = nil }
+            if let next = pane.selected { activate(next) } else { explorerSelection = [] }
         }
     }
 
@@ -1643,7 +1646,7 @@ final class WindowModel {
             move(id, to: .edge(edge), of: pane)
         } else if let new = addPane(beside: pane, at: edge) {
             activePaneID = new.id
-            explorerSelection = nil
+            explorerSelection = []
             NSApp.keyWindow?.makeFirstResponder(nil)
         } else {
             NSSound.beep()
@@ -2302,7 +2305,12 @@ final class WindowModel {
 
     // MARK: Explorer
 
-    var explorerSelection: URL?
+    var explorerSelection: Set<URL> = []
+
+    /// Selects one row, unless it's already among the selected ones.
+    private func select(inExplorer url: URL) {
+        if !explorerSelection.contains(url) { explorerSelection = [url] }
+    }
     /// The file whose name is being edited.
     var renaming: URL?
 
@@ -2311,14 +2319,14 @@ final class WindowModel {
         open(url, asPreview: true)
     }
 
-    private func isFile(_ url: URL) -> Bool {
+    func isFile(_ url: URL) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.plainPath, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 
     /// Where a new file goes: the selected folder, or the selected file's.
     var folderForNewItems: URL? {
-        guard let url = explorerSelection, let folder, url.isInside(folder) else { return folder }
+        guard let url = explorerSelection.min(by: { $0.plainPath < $1.plainPath }), let folder, url.isInside(folder) else { return folder }
         return isFile(url) ? url.deletingLastPathComponent() : url
     }
 
@@ -2368,19 +2376,23 @@ final class WindowModel {
         let inside = urls.filter { $0.isInside(folder) && FileOperations.canMove($0, into: target) }
         let outside = urls.filter { !$0.isInside(folder) }
         guard !inside.isEmpty || !outside.isEmpty else { return }
-        guard inside.isEmpty || confirmMove(inside, into: target) else { return }
+        let moving = FileOperations.outermost(inside)
+        guard moving.isEmpty || confirmMove(moving, into: target) else { return }
         Task {
-            for url in inside {
+            var moved: [URL] = []
+            for url in moving {
                 let destination = target.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
                 await relocate(url, to: destination) { try FileOperations.move(url, into: target) }
+                if FileManager.default.fileExists(atPath: destination.plainPath) { moved.append(destination) }
             }
             for url in outside {
                 perform {
                     _ = try movingOutsiders ? FileOperations.move(url, into: target) : FileOperations.copy(url, into: target)
                 }
             }
-            for parent in Set(inside.map { $0.deletingLastPathComponent() }) { await reveal(parent) }
+            for parent in Set(moving.map { $0.deletingLastPathComponent() }) { await reveal(parent) }
             await reveal(target)
+            if moved.count > 1 { explorerSelection = Set(moved) }
         }
     }
 
@@ -2415,7 +2427,7 @@ final class WindowModel {
             let result = try action()
             guard result != old else { return }
             for document in documents where document.url.isInside(old) { document.fileDidMove(to: moved(document.url)) }
-            explorerSelection = result
+            explorerSelection = [result]
             guard let updates, !updates.edits.isEmpty else { return }
             // The server named the files by where they were.
             let edits = Dictionary(updates.edits.map { (moved($0.key), $0.value) }, uniquingKeysWith: +)
@@ -2432,26 +2444,68 @@ final class WindowModel {
         return FileIndex.paths(in: url).first(where: ImportGraph.isCode).map { url.appending(path: $0, directoryHint: .notDirectory) }
     }
 
-    func duplicate(_ url: URL) {
+    func duplicate(_ urls: [URL]) {
+        let urls = FileOperations.outermost(urls)
+        var copies: [URL] = []
         perform {
-            _ = try FileOperations.duplicate(url)
-            Task { await reveal(url.deletingLastPathComponent()) }
+            for url in urls { copies.append(try FileOperations.duplicate(url)) }
+        }
+        show(copies, rereading: urls.map { $0.deletingLastPathComponent() })
+    }
+
+    /// Copies files from the clipboard into the selected folder.
+    func pasteFiles(_ urls: [URL]) {
+        guard let target = folderForNewItems, !urls.isEmpty else { return }
+        var copies: [URL] = []
+        perform {
+            for url in urls { copies.append(try FileOperations.copy(url, into: target)) }
+        }
+        show(copies, rereading: [target])
+    }
+
+    /// Reads folders again, and selects what was just put in them.
+    private func show(_ items: [URL], rereading folders: [URL]) {
+        Task {
+            for folder in Set(folders) { await reveal(folder) }
+            if !items.isEmpty { explorerSelection = Set(items) }
         }
     }
 
-    /// Tabs with unsaved changes stay open, so the edits aren't lost.
-    /// What's waiting for a yes before it goes to the Trash.
-    var trashing: URL?
-
-    func askToTrash(_ url: URL) { trashing = url }
-
-    func moveToTrash(_ url: URL) {
+    /// Makes a folder beside the items, moves them into it and asks for its name.
+    func groupInNewFolder(_ urls: [URL]) {
+        guard let parent = urls.first?.deletingLastPathComponent() else { return }
         perform {
-            try FileOperations.moveToTrash(url)
-            for document in documents where document.url.isInside(url) && !document.isDirty {
-                close(.file(document))
+            let group = try FileOperations.createFolder(in: parent)
+            Task {
+                for url in urls {
+                    let destination = group.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
+                    await relocate(url, to: destination) { try FileOperations.move(url, into: group) }
+                }
+                await reveal(parent)
+                explorerSelection = [group]
+                renaming = group
             }
-            Task { await reveal(url.deletingLastPathComponent()) }
+        }
+    }
+
+    /// What's waiting for a yes before it goes to the Trash.
+    var trashing: [URL]?
+
+    func askToTrash(_ urls: some Sequence<URL>) {
+        let urls = FileOperations.outermost(urls)
+        if !urls.isEmpty { trashing = urls }
+    }
+
+    /// Tabs with unsaved changes stay open, so the edits aren't lost.
+    func moveToTrash(_ urls: [URL]) {
+        perform {
+            defer { show([], rereading: urls.map { $0.deletingLastPathComponent() }) }
+            for url in urls {
+                try FileOperations.moveToTrash(url)
+                for document in documents where document.url.isInside(url) && !document.isDirty {
+                    close(.file(document))
+                }
+            }
         }
     }
 

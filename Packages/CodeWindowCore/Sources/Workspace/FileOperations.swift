@@ -86,6 +86,20 @@ public enum FileOperations {
         return target
     }
 
+    /// The items without the ones inside another of them, which go with their
+    /// folder anyway, in path order.
+    public static func outermost(_ urls: some Sequence<URL>) -> [URL] {
+        let byPath = Dictionary(urls.map { ($0.plainPath, $0) }, uniquingKeysWith: { first, _ in first })
+        return byPath.keys.sorted().compactMap { path in
+            var parent = (path as NSString).deletingLastPathComponent
+            while parent.count > 1 {
+                if byPath[parent] != nil { return nil }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+            return byPath[path]
+        }
+    }
+
     public static func moveToTrash(_ url: URL) throws {
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }

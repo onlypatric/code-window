@@ -90,7 +90,7 @@ struct ImportsPanel: View {
                     ImportedFileRow(window: window, path: missing.file, title: missing.specifier, line: missing.line)
                 }
             }
-            CountedGroup(title: "Nothing Imports", count: graph.unused.count) {
+            CountedGroup(title: "Not Imported Anywhere", count: graph.unused.count) {
                 ForEach(graph.unused, id: \.self) { ImportedFileRow(window: window, path: $0) }
             }
             if let exports = window.imports.unusedExports {
@@ -233,7 +233,7 @@ private struct ImportedFileRow: View {
             if let url = window.folder?.appending(path: path, directoryHint: .notDirectory) {
                 Button("Reveal in Explorer") { window.reveal(url) }
                 Button("Copy Relative Path") { window.copy(path) }
-                Button("Move to Trash…", role: .destructive) { window.askToTrash(url) }
+                Button("Move to Trash…", role: .destructive) { window.askToTrash([url]) }
             }
         }
     }

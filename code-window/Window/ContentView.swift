@@ -186,8 +186,17 @@ private struct WindowToolbar: ToolbarContent {
                 .help("What’s running and the memory it uses")
         }
         ToolbarItem(placement: .primaryAction) {
-            Button("New Terminal", systemImage: "terminal") { model.newTerminal() }
-                .help("New Terminal (⌘T)")
+            // A click is a terminal; holding or the arrow offers the rest.
+            Menu {
+                Button("New Terminal") { model.newTerminal() }
+                Button("New Agent Terminal") { model.newAgentTerminal() }
+                Button("Chat with a Model") { model.openChat() }
+            } label: {
+                Label("New Terminal", systemImage: "terminal")
+            } primaryAction: {
+                model.newTerminal()
+            }
+            .help("New Terminal (⌘T), Agent (⌃⌘T) or Chat (⌃⌘I)")
         }
     }
 }
@@ -271,13 +280,12 @@ private struct WindowDialogs: ViewModifier {
                 Text(verbatim: message)
             }
             .alert(
-                "Move “\(model.trashing?.lastPathComponent ?? "")” to the Trash?",
-                isPresented: isPresented($model.trashing), presenting: model.trashing
-            ) { url in
-                Button("Move to Trash", role: .destructive) { model.moveToTrash(url) }
+                trashTitle, isPresented: isPresented($model.trashing), presenting: model.trashing
+            ) { urls in
+                Button("Move to Trash", role: .destructive) { model.moveToTrash(urls) }
                 Button("Cancel", role: .cancel) {}
-            } message: { url in
-                Text(url.hasDirectoryPath ? "The folder and everything in it can be put back from the Trash." : "It can be put back from the Trash.")
+            } message: { urls in
+                Text(verbatim: trashMessage(urls))
             }
             .modifier(RenameAlert(model: model))
             .dismissalConfirmationDialog(
@@ -287,6 +295,20 @@ private struct WindowDialogs: ViewModifier {
                 Button(model.hasUnsavedChanges ? "Close Without Saving" : "Close", role: .destructive) {}
                 Button("Cancel", role: .cancel) {}
             }
+    }
+
+    private var trashTitle: Text {
+        let urls = model.trashing ?? []
+        return urls.count == 1 ? Text("Move “\(urls[0].lastPathComponent)” to the Trash?") : Text("Move \(urls.count) items to the Trash?")
+    }
+
+    /// Names what goes, so a slip of ⇧ is noticed.
+    private func trashMessage(_ urls: [URL]) -> String {
+        let back = String(localized: "Everything can be put back from the Trash.")
+        guard urls.count > 1 else { return back }
+        var names = urls.prefix(6).map(\.lastPathComponent)
+        if urls.count > names.count { names.append(String(localized: "and \(urls.count - names.count) more")) }
+        return names.joined(separator: "\n") + "\n\n" + back
     }
 
     private var closingTitle: Text {
