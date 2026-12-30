@@ -91,6 +91,7 @@ private struct TabSlot: View {
         case .file(let document): document.isDirty ? .edited : .normal
         case .mirror(let mirror): mirror.document.isDirty ? .edited : .normal
         case .terminal(let session): session.runningCommand != nil ? .running : session.hasFailed ? .failed : .normal
+        case .chat(let model): model.session.pending != nil ? .failed : model.session.isBusy ? .running : .normal
         case .git, .preview, .running, .api: .normal
         }
     }
@@ -107,6 +108,7 @@ private struct TabSlot: View {
         case .git: "arrow.triangle.branch"
         case .preview: "eye"
         case .api: "network"
+        case .chat: "bubble.left.and.text.bubble.right"
         case .running: "gauge.with.dots.needle.33percent"
         }
     }

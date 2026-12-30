@@ -118,6 +118,9 @@ private struct PaneView: View {
         case .api(let api):
             APITab(window: model, model: api)
                 .id(api.id)
+        case .chat(let chat):
+            ChatTab(window: model, model: chat)
+                .id(chat.id)
         case .running(let running):
             RunningTab(window: model, model: running)
                 .id(running.id)

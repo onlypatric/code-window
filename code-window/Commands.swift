@@ -451,6 +451,9 @@ struct RunCommands: Commands {
                 .disabled(model?.isMarkdownSelected != true)
             Button("Open API Schema…") { model?.askForAPI() }
                 .disabled(model?.folder == nil)
+            Button("Chat with a Model") { model?.openChat() }
+                .keyboardShortcut("i", modifiers: [.command, .control])
+                .disabled(model == nil)
             Button("Show What’s Running") { model?.openRunning() }
                 .disabled(model == nil)
             Divider()

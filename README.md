@@ -48,6 +48,8 @@ You're welcome to read the code, use it or fork it under the
 - Finds a file's test, pages and neighbors, opens the route behind an address,
   runs Vitest, and reviews everything committed since you last looked
 - Replaces across the folder, and can save when you switch to another app
+- Chats with Ollama or an OpenAI-compatible API that can read the project, and
+  approves nothing on its own
 - Writes Ollama Modelfiles, with colors, checks, completion and one-key create
 - Has themes, snippets and your own shortcuts, with settings per project in
   `.codewindow`

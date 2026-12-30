@@ -8,6 +8,7 @@ struct SettingsView: View {
         TabView {
             SwiftUI.Tab("Editor", systemImage: "curlybraces") { EditorPane() }
             SwiftUI.Tab("Saving", systemImage: "square.and.arrow.down") { SavingPane() }
+            SwiftUI.Tab("Models", systemImage: "bubble.left.and.text.bubble.right") { ModelsPane() }
             SwiftUI.Tab("Shortcuts", systemImage: "keyboard") { ShortcutsPane() }
         }
         .scenePadding()

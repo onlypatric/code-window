@@ -337,6 +337,17 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - Nothing Imports, in the import tree, doesn't list files that a configuration
   names, such as a test setup.
 
+## Chat with a model
+
+View ▸ Chat with a Model (⌃⌘I) opens a chat tab beside what you're reading. It
+talks to Ollama, or to an OpenAI-compatible API added in Settings ▸ Models.
+The model reads and searches the project by itself and waits for your approval
+before it writes a file or runs a command. The tab shows how full the context
+is and what loaded models take in memory. Details and rules in [Chat](chat.md).
+
+For an OpenAI-compatible server the context size only drives the app's meter
+and trimming; set the real one on the server.
+
 ## Ollama Modelfiles
 
 Files named `Modelfile` or `*.modelfile`, and `*.template` files that start like

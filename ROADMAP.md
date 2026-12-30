@@ -184,6 +184,19 @@ web.
 - [ ] A dev server's errors in the Problems list
 - [ ] A terminal made for running an agent beside its changes
 
+## Chat with a model
+
+Design and safety rules in [Chat](docs/chat.md).
+
+- [x] Ollama and OpenAI-compatible APIs, streaming
+- [x] Tools: list, read, search, problems, imports, Git changes
+- [x] Writes and commands only after you approve each one
+- [x] Context size, meter and trimming
+- [x] Memory use of loaded models
+- [ ] Keep conversations between launches
+- [ ] Connect other MCP servers, with approval for every call
+- [ ] Suggest code while typing
+
 ## Maybe: see the shape of the code
 
 Is a tree of folders the right way to look at a project that an AI writes? In a
