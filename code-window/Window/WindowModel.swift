@@ -509,6 +509,19 @@ final class WindowModel {
         }
     }
 
+    /// What the program in the Run panel complained about.
+    var runProblems: [RunProblems.Found] {
+        guard let folder, let script = run.script else { return [] }
+        return Array(RunProblems.parse(run.output, root: folder, directory: script.directory).prefix(50))
+    }
+
+    func open(_ problem: RunProblems.Found) {
+        guard let folder else { return }
+        let position = Position(line: max(0, problem.line - 1), character: max(0, problem.column - 1))
+        open(folder.appending(path: problem.path, directoryHint: .notDirectory),
+             showing: .lines(PositionRange(start: position, end: position)))
+    }
+
     /// The worst problem of each file and of the folders above it.
     var problemMarks: [String: Problem.Severity] {
         guard let folder else { return [:] }
@@ -894,6 +907,26 @@ final class WindowModel {
             && OpenAPI.isSchema(document.editor?.text ?? "")
     }
 
+    // MARK: Agent
+
+    /// A terminal beside what you're reading, running your coding agent, with
+    /// everything saved so it sees what you see.
+    func newAgentTerminal() {
+        whenTrusted { [self] in
+            saveOnLeaving()
+            let session = TerminalSession(directory: folder ?? .homeDirectory)
+            session.savesOnFocus = true
+            session.view.openReference = { [weak self, weak session] in self?.open($0, from: session?.directory) }
+            session.onExit = { [weak self, weak session] in
+                if let self, let session, let tab = tab(for: session.id) { close(tab) }
+            }
+            session.onEdit = { [weak self] in self?.open($0, mayBeNew: true) }
+            openBeside(.terminal(session), source: selectedID)
+            let command = UserDefaults.standard.string(forKey: "agentCommand") ?? ""
+            session.run(command.isEmpty ? "claude" : command)
+        }
+    }
+
     // MARK: Chat
 
     /// Goes to this window's chat, or starts one beside what you're reading.
@@ -901,7 +934,7 @@ final class WindowModel {
 
     func openChat() {
         if let existing = tabs.first(where: { if case .chat = $0 { true } else { false } }) { return show(existing) }
-        openBeside(.chat(ChatModel()), source: selectedID)
+        openBeside(.chat(ChatModel(folder: folder)), source: selectedID)
     }
 
     /// The login shell's variables, for tools that run without a tab.
@@ -1435,7 +1468,9 @@ final class WindowModel {
         case .mirror(let mirror):
             lastFileID = tab.id
             mirror.document.focus(mirror.editor)
-        case .terminal: lastTerminalID = tab.id
+        case .terminal(let session):
+            lastTerminalID = tab.id
+            if session.savesOnFocus { saveOnLeaving() }
         case .git, .preview, .running, .api, .chat: break
         }
         let url = tab.document?.url
@@ -1947,6 +1982,11 @@ final class WindowModel {
 
     /// A change to a stylesheet may add colors and classes.
     func forgetTailwind() { tailwinds = [:] }
+
+    func findUnrunTests() {
+        guard let folder else { return }
+        start(.unrunTests(package: folder))
+    }
 
     // MARK: Linting
 

@@ -27,8 +27,37 @@ final class ImportsModel {
     }
 
     func filesDidChange() {
+        unusedExports = nil
         isStale = true
         changes += 1
+    }
+
+    /// Exports nothing takes, once asked for.
+    private(set) var unusedExports: [UnusedExport]?
+    private(set) var isFindingExports = false
+
+    struct UnusedExport: Hashable, Sendable {
+        let path: String
+        let name: String
+        let line: Int
+    }
+
+    func findUnusedExports(root: URL) async {
+        guard let graph, !isFindingExports else { return }
+        isFindingExports = true
+        unusedExports = await Self.exports(root: root, graph: graph)
+        isFindingExports = false
+    }
+
+    @concurrent
+    private nonisolated static func exports(root: URL, graph: ImportGraph) async -> [UnusedExport] {
+        var modules: [String: (exports: [(name: String, line: Int)], uses: [String: Set<String>])] = [:]
+        for path in graph.imports.keys {
+            guard let text = try? String(contentsOf: root.appending(path: path), encoding: .utf8), text.utf8.count < 1_000_000 else { continue }
+            let module = ExportScanner.scan(text, fileName: path)
+            modules[path] = (module.exports.map { ($0.name, $0.line) }, module.uses)
+        }
+        return graph.unusedExports(modules).map { UnusedExport(path: $0.path, name: $0.name, line: $0.line) }
     }
 
     /// Counts changes, so a visible list knows to update.

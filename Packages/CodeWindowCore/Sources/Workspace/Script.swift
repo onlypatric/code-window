@@ -108,6 +108,27 @@ public struct Script: Sendable, Equatable {
             directory: package, title: title.trimmingCharacters(in: .whitespaces))
     }
 
+    /// Lists the test files that no Vitest configuration includes.
+    public static func unrunTests(package: URL) -> Script {
+        let code = #"""
+            listed=$(mktemp); trap 'rm -f "$listed"' EXIT
+            found=0
+            for config in vitest.config.* vitest.*.config.*; do
+              [ -e "$config" ] || continue
+              found=1
+              node "$0" list --filesOnly -c "$config" >> "$listed" || { echo "Couldn’t list the tests of $config."; exit 1; }
+            done
+            [ $found = 1 ] || node "$0" list --filesOnly >> "$listed" || exit 1
+            here=$(pwd -P)
+            missing=$(comm -23 \
+              <(git ls-files -co --exclude-standard | grep -E '\.(test|spec)\.[cm]?[jt]sx?$' | sort -u) \
+              <(sed -e 's/^\[[^]]*\] //' -e "s|^$here/||" "$listed" | sort -u))
+            if [ -z "$missing" ]; then echo "Every test file is in a configuration."; else
+              echo "$missing"; echo; echo "$(echo "$missing" | wc -l | tr -d ' ') test files never run."; fi
+            """#
+        return Script(executable: "/bin/bash", arguments: ["-c", code, vitestProgram(from: package)], directory: package, title: "tests that never run")
+    }
+
     /// The nearest installed Vitest, which a monorepo keeps higher up.
     public static func vitestProgram(from package: URL) -> String {
         var folder = package

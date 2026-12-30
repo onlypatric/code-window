@@ -5,15 +5,15 @@ import Observation
 /// stops at every change until the person decides.
 @Observable @MainActor
 public final class ChatSession {
-    public struct Item: Identifiable, Equatable {
-        public enum Content: Equatable {
+    public struct Item: Identifiable, Equatable, Codable {
+        public enum Content: Equatable, Codable {
             case question(String)
             case answer(text: String, thinking: String)
             /// Nil while it runs or waits.
             case tool(ToolCall, result: String?)
             case notice(String)
         }
-        public let id = UUID()
+        public var id = UUID()
         public var content: Content
     }
 
@@ -33,6 +33,32 @@ public final class ChatSession {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<Decision, Never>?
 
+    /// Where the conversation is kept between launches. Set before using it.
+    @ObservationIgnored public var file: URL? {
+        didSet { restore() }
+    }
+
+    private struct Saved: Codable {
+        var items: [Item]
+        var history: [ChatMessage]
+    }
+
+    private func restore() {
+        guard items.isEmpty, let file, let data = try? Data(contentsOf: file),
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+        items = saved.items
+        history = saved.history
+    }
+
+    /// Only yours to read, as it holds what the model read.
+    private func keep() {
+        guard let file else { return }
+        guard !items.isEmpty else { return _ = try? FileManager.default.removeItem(at: file) }
+        guard let data = try? JSONEncoder().encode(Saved(items: items, history: history)) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: data, attributes: [.posixPermissions: 0o600])
+    }
+
     public typealias ToolProposal = ProjectTools.Proposal
     private struct Decision { var isYes: Bool; var note = "" }
 
@@ -49,6 +75,7 @@ public final class ChatSession {
         task = Task {
             await run(client, tools)
             isBusy = false
+            keep()
         }
     }
 
@@ -69,6 +96,7 @@ public final class ChatSession {
         items = []
         history = []
         used = 0
+        keep()
     }
 
     /// Waits for the current run, for tests.

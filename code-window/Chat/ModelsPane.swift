@@ -4,6 +4,7 @@ import Workspace
 /// ⌘, ▸ Models: where replies come from.
 struct ModelsPane: View {
     @AppStorage("chatGuardsSecrets") private var guardsSecrets = true
+    @AppStorage("agentCommand") private var agentCommand = ""
 
     var body: some View {
         let store = ChatServers.shared
@@ -12,6 +13,10 @@ struct ModelsPane: View {
                 Section {
                     ServerFields(server: server)
                 }
+            }
+            Section {
+                TextField("Agent terminal runs", text: $agentCommand, prompt: Text(verbatim: "claude"))
+                    .autocorrectionDisabled()
             }
             Section {
                 Button("Add an OpenAI-Compatible Server") { store.add() }

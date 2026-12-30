@@ -9,14 +9,24 @@ struct ProblemsPanel: View {
     var body: some View {
         let files = window.documents.filter { document in document.problems.contains { $0.severity != .hint } }
         let others = window.problemsElsewhere
+        let running = window.runProblems
         VStack(spacing: 0) {
             header
-            if files.isEmpty, others.isEmpty, window.checker.notes.isEmpty, !window.checker.needsShellCheck {
+            if files.isEmpty, others.isEmpty, running.isEmpty, window.checker.notes.isEmpty, !window.checker.needsShellCheck {
                 ContentUnavailableView("No Problems", systemImage: "checkmark.circle")
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List {
+                    if !running.isEmpty {
+                        Section("From the Run Panel") {
+                            ForEach(running, id: \.self) { problem in
+                                row(.error, "\((problem.path as NSString).lastPathComponent): \(problem.message)", line: problem.line) {
+                                    window.open(problem)
+                                }
+                            }
+                        }
+                    }
                     ForEach(files) { document in
                         Section(document.name) {
                             ForEach(document.problems.filter { $0.severity != .hint }) { problem in

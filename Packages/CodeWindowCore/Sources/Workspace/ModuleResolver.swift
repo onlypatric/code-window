@@ -22,6 +22,34 @@ extension ImportGraph {
             var aliases: [(prefix: String, suffix: String, isExact: Bool, targets: [String])] = []
         }
 
+        /// The project's own packages, by name, with their folder and entry.
+        private var packages: [String: (folder: String, entry: String?)]?
+
+        /// `@scope/name` or `name/part` of a package that lives in the project.
+        private mutating func inPackages(_ name: String) -> String? {
+            if packages == nil {
+                packages = [:]
+                for file in known where (file as NSString).lastPathComponent == "package.json" && file.contains("/") {
+                    guard let data = try? Data(contentsOf: root.appending(path: file)),
+                          let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                          let own = json["name"] as? String else { continue }
+                    let exports = json["exports"]
+                    let main = (exports as? [String: Any])?["."] as? String ?? exports as? String
+                    packages?[own] = ((file as NSString).deletingLastPathComponent,
+                                      main ?? json["types"] as? String ?? json["main"] as? String)
+                }
+            }
+            guard let (own, package) = packages?.first(where: { name == $0.key || name.hasPrefix($0.key + "/") }) else { return nil }
+            let rest = String(name.dropFirst(own.count).drop { $0 == "/" })
+            let tries = rest.isEmpty
+                ? [package.entry.flatMap { Self.join(package.folder, $0) }, package.folder + "/src/index", package.folder + "/index"]
+                : [package.folder + "/" + rest, package.folder + "/src/" + rest]
+            for path in tries.compactMap({ $0 }) {
+                if let found = find(path) { return found }
+            }
+            return nil
+        }
+
         init(root: URL, known: Set<String>) {
             self.root = root
             self.known = known
@@ -51,6 +79,7 @@ extension ImportGraph {
                 if !alias.prefix.isEmpty { return .missing }
             }
             if let base = settings.base, let path = Self.join(base, name), let found = find(path) { return .file(found) }
+            if let found = inPackages(name) { return .file(found) }
             return .outside
         }
 

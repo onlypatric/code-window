@@ -93,6 +93,22 @@ struct ImportsPanel: View {
             CountedGroup(title: "Nothing Imports", count: graph.unused.count) {
                 ForEach(graph.unused, id: \.self) { ImportedFileRow(window: window, path: $0) }
             }
+            if let exports = window.imports.unusedExports {
+                if exports.isEmpty { Text("Every export is used.").foregroundStyle(.secondary) }
+                CountedGroup(title: "Unused Exports", count: exports.count, isExpanded: true) {
+                    ForEach(exports, id: \.self) { export in
+                        ImportedFileRow(window: window, path: export.path, title: export.name, line: export.line)
+                    }
+                }
+            } else if window.imports.isFindingExports {
+                ProgressView().controlSize(.small)
+            } else {
+                Button("Find Unused Exports") {
+                    guard let folder = window.folder else { return }
+                    Task { await window.imports.findUnusedExports(root: folder) }
+                }
+                .buttonStyle(.link)
+            }
         }
     }
 

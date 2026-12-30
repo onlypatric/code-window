@@ -337,6 +337,17 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - Nothing Imports, in the import tree, doesn't list files that a configuration
   names, such as a test setup.
 
+## Working beside an agent
+
+- Run ▸ New Agent Terminal (⌃⌘T) opens a terminal beside what you're reading
+  and runs `claude`, or the command set in Settings ▸ Models. Everything is
+  saved when it starts and each time you move into it.
+- Errors a dev server or script prints in the Run panel show in Problems.
+- Run ▸ Find Tests That Never Run lists test files no Vitest configuration
+  includes.
+- The import tree can find exports nothing takes, and follows imports between a
+  monorepo's packages.
+
 ## Chat with a model
 
 View ▸ Chat with a Model (⌃⌘I) opens a chat tab beside what you're reading. It

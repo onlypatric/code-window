@@ -451,6 +451,11 @@ struct RunCommands: Commands {
                 .disabled(model?.isMarkdownSelected != true)
             Button("Open API Schema…") { model?.askForAPI() }
                 .disabled(model?.folder == nil)
+            Button("New Agent Terminal") { model?.newAgentTerminal() }
+                .keyboardShortcut("t", modifiers: [.command, .control])
+                .disabled(model == nil)
+            Button("Find Tests That Never Run") { model?.findUnrunTests() }
+                .disabled(model?.folder == nil)
             Button("Chat with a Model") { model?.openChat() }
                 .keyboardShortcut("i", modifiers: [.command, .control])
                 .disabled(model == nil)

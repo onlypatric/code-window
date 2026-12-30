@@ -44,6 +44,10 @@ public struct ImportGraph: Sendable {
 
     public private(set) var imports: [String: [Link]] = [:]
     public private(set) var importers: [String: [String]] = [:]
+    /// Where each file's imports lead, by how they're written.
+    public private(set) var targets: [String: [String: String]] = [:]
+    /// Files that a tool starts or a framework loads, so what they export is used.
+    public private(set) var entries: Set<String> = []
     public private(set) var missing: [Missing] = []
     /// Pages, layouts and API routes of a Next.js app.
     public private(set) var routes: [Route] = []
@@ -76,6 +80,7 @@ public struct ImportGraph: Sendable {
             for reference in references {
                 switch resolver.resolve(reference.specifier, from: file) {
                 case .file(let target):
+                    targets[file, default: [:]][reference.specifier] = target
                     guard target != file, !links.contains(where: { $0.path == target }) else { continue }
                     links.append(Link(path: target, isTypeOnly: reference.isTypeOnly, line: reference.line))
                     importers[target, default: []].append(file)
@@ -97,6 +102,7 @@ public struct ImportGraph: Sendable {
             if let route = Self.route(file, appRoots: roots) { routes.append(route) }
             if Self.isStartedByTools(file, appRoots: roots) { started.insert(file) }
         }
+        entries = started.union(routes.map(\.path))
         routes.sort { ($0.address, $0.path) < ($1.address, $1.path) }
         let pages = Set(routes.map(\.path))
         let candidates = code.filter { importers[$0] == nil && !pages.contains($0) && !started.contains($0) }
@@ -135,6 +141,25 @@ public struct ImportGraph: Sendable {
             }
         }
         return found
+    }
+
+    /// Names that a file exports and nothing imports, for each file that is
+    /// imported at all. `modules` says what each file takes from others.
+    public func unusedExports(
+        _ modules: [String: (exports: [(name: String, line: Int)], uses: [String: Set<String>])]
+    ) -> [(path: String, name: String, line: Int)] {
+        var taken: [String: Set<String>] = [:]
+        for (file, module) in modules {
+            for (specifier, names) in module.uses {
+                if let target = targets[file]?[specifier] { taken[target, default: []].formUnion(names) }
+            }
+        }
+        return modules.keys.sorted().flatMap { file -> [(String, String, Int)] in
+            guard importers[file] != nil, !entries.contains(file), !file.hasSuffix(".d.ts") else { return [] }
+            let used = taken[file] ?? []
+            guard !used.contains("*") else { return [] }
+            return modules[file]!.exports.filter { !used.contains($0.name) }.map { (file, $0.name, $0.line) }
+        }
     }
 
     // MARK: Next.js

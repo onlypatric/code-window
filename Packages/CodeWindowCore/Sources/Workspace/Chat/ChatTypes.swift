@@ -1,8 +1,8 @@
 import Foundation
 
 /// One thing said in a conversation.
-public struct ChatMessage: Sendable, Equatable {
-    public enum Role: String, Sendable { case system, user, assistant, tool }
+public struct ChatMessage: Sendable, Equatable, Codable {
+    public enum Role: String, Sendable, Codable { case system, user, assistant, tool }
 
     public var role: Role
     public var text: String
@@ -22,7 +22,7 @@ public struct ChatMessage: Sendable, Equatable {
     }
 }
 
-public struct ToolCall: Sendable, Equatable, Identifiable {
+public struct ToolCall: Sendable, Equatable, Identifiable, Codable {
     public var id: String
     public var name: String
     /// A JSON object, as the model wrote it.

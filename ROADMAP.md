@@ -130,8 +130,8 @@ web.
 
 - [x] Import tree (⌃⌘4): imports and users of the open file
 - [x] Next.js routes, import circles, broken imports, files nothing imports
-- [ ] Imports between the packages of a monorepo
-- [ ] Unused exports, not only unused files
+- [x] Imports between the packages of a monorepo
+- [x] Unused exports, not only unused files
 
 ## Reviewing what an AI wrote
 
@@ -180,9 +180,9 @@ web.
 - [x] Vitest: file, test at cursor, and every configuration
 - [x] Review everything since a marked commit
 - [x] Ollama Modelfiles: colors, checks, completion, create and run
-- [ ] List the tests that no configuration runs
-- [ ] A dev server's errors in the Problems list
-- [ ] A terminal made for running an agent beside its changes
+- [x] List the tests that no configuration runs
+- [x] A dev server's errors in the Problems list
+- [x] A terminal made for running an agent beside its changes
 
 ## Chat with a model
 
@@ -193,7 +193,7 @@ Design and safety rules in [Chat](docs/chat.md).
 - [x] Writes and commands only after you approve each one
 - [x] Context size, meter and trimming
 - [x] Memory use of loaded models
-- [ ] Keep conversations between launches
+- [x] Keep conversations between launches
 - [ ] Connect other MCP servers, with approval for every call
 - [ ] Suggest code while typing
 

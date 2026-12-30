@@ -17,7 +17,14 @@ final class ChatModel: Identifiable {
 
     var serverID = UUID(uuidString: UserDefaults.standard.string(forKey: "chatServer") ?? "") ?? ModelServer.ollama.id
 
-    init() {
+    init(folder: URL?) {
+        if let folder {
+            // Named after the folder, with its path told apart.
+            var hash: UInt64 = 14_695_981_039_346_656_037
+            for byte in folder.plainPath.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+            session.file = URL.applicationSupportDirectory.appending(
+                path: "CodeWindow/chats/\(folder.lastPathComponent)-\(String(hash, radix: 16)).json", directoryHint: .notDirectory)
+        }
         let saved = UserDefaults.standard.integer(forKey: "chatContext")
         if saved > 0 { session.contextLength = saved }
     }

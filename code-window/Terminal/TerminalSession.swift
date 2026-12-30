@@ -18,6 +18,8 @@ final class TerminalSession: NSObject, Identifiable, LocalProcessTerminalViewDel
 
     @ObservationIgnored let view: ShellView
     /// Called when the shell ends, such as after `exit`.
+    /// Saves every file when this terminal takes over, for an agent in it.
+    @ObservationIgnored var savesOnFocus = false
     @ObservationIgnored var onExit: (() -> Void)?
     /// Called when `edit FILE` asks to open a file.
     @ObservationIgnored var onEdit: ((URL) -> Void)?
