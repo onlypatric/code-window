@@ -95,8 +95,14 @@ struct ImportsPanel: View {
             }
             if let exports = window.imports.unusedExports {
                 if exports.isEmpty { Text("Every export is used.").foregroundStyle(.secondary) }
-                CountedGroup(title: "Unused Exports", count: exports.count, isExpanded: true) {
-                    ForEach(exports, id: \.self) { export in
+                let dead = exports.filter { !$0.isUsedInside }, inside = exports.filter(\.isUsedInside)
+                CountedGroup(title: "Unused Exports", count: dead.count, isExpanded: true) {
+                    ForEach(dead, id: \.self) { export in
+                        ImportedFileRow(window: window, path: export.path, title: export.name, line: export.line)
+                    }
+                }
+                CountedGroup(title: "Only Used in Their File", count: inside.count) {
+                    ForEach(inside, id: \.self) { export in
                         ImportedFileRow(window: window, path: export.path, title: export.name, line: export.line)
                     }
                 }

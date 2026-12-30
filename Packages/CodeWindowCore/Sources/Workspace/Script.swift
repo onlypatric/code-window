@@ -116,7 +116,7 @@ public struct Script: Sendable, Equatable {
             for config in vitest.config.* vitest.*.config.*; do
               [ -e "$config" ] || continue
               found=1
-              node "$0" list --filesOnly -c "$config" >> "$listed" || { echo "Couldn’t list the tests of $config."; exit 1; }
+              node "$0" list --filesOnly -c "$config" >> "$listed" || { echo "Couldn’t list the tests of $config, with Node $(node --version)."; exit 1; }
             done
             [ $found = 1 ] || node "$0" list --filesOnly >> "$listed" || exit 1
             here=$(pwd -P)

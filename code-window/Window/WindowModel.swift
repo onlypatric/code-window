@@ -934,7 +934,9 @@ final class WindowModel {
                 if let self, let session, let tab = tab(for: session.id) { close(tab) }
             }
             session.onEdit = { [weak self] in self?.open($0, mayBeNew: true) }
-            openBeside(.terminal(session), source: selectedID)
+            let tab = Tab.terminal(session)
+            openBeside(tab, source: selectedID)
+            activate(tab)
             let command = UserDefaults.standard.string(forKey: "agentCommand") ?? ""
             session.run(command.isEmpty ? "claude" : command)
         }
