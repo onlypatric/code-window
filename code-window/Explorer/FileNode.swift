@@ -17,12 +17,15 @@ final class FileNode: Identifiable {
 
     var id: URL { item.url }
 
-    /// Opens the folders on the way to a file, so its row exists.
-    func reveal(_ url: URL) async {
-        guard url.isInside(item.url) else { return }
+    /// Opens the folders on the way to a file, so its row exists. Returns the
+    /// row's own URL, which may be spelled unlike the one asked for.
+    @discardableResult
+    func reveal(_ url: URL) async -> URL? {
+        guard url.isInside(item.url) else { return nil }
         if children == nil { await load() }
         isExpanded = true
-        await children?.first { $0.item.isDirectory && url.isInside($0.item.url) }?.reveal(url)
+        if let file = children?.first(where: { $0.item.url.plainPath == url.plainPath }) { return file.item.url }
+        return await children?.first { $0.item.isDirectory && url.isInside($0.item.url) }?.reveal(url)
     }
 
     /// Which names are left out, shared by the whole tree.

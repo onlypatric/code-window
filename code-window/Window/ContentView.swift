@@ -264,6 +264,15 @@ private struct WindowDialogs: ViewModifier {
             } message: { message in
                 Text(verbatim: message)
             }
+            .alert(
+                "Move “\(model.trashing?.lastPathComponent ?? "")” to the Trash?",
+                isPresented: isPresented($model.trashing), presenting: model.trashing
+            ) { url in
+                Button("Move to Trash", role: .destructive) { model.moveToTrash(url) }
+                Button("Cancel", role: .cancel) {}
+            } message: { url in
+                Text(url.hasDirectoryPath ? "The folder and everything in it can be put back from the Trash." : "It can be put back from the Trash.")
+            }
             .modifier(RenameAlert(model: model))
             .dismissalConfirmationDialog(
                 model.hasUnsavedChanges ? "Close without saving?" : "Close and stop running commands?",

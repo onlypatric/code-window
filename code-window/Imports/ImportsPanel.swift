@@ -211,7 +211,7 @@ private struct ImportedFileRow: View {
             if let url = window.folder?.appending(path: path, directoryHint: .notDirectory) {
                 Button("Reveal in Explorer") { window.reveal(url) }
                 Button("Copy Relative Path") { window.copy(path) }
-                Button("Move to Trash", role: .destructive) { window.moveToTrash(url) }
+                Button("Move to Trash…", role: .destructive) { window.askToTrash(url) }
             }
         }
     }

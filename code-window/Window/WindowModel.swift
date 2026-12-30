@@ -109,10 +109,18 @@ final class WindowModel {
         guard let root, url.isInside(root.item.url) else { return NSSound.beep() }
         show(.files)
         Task {
-            await root.reveal(url)
-            explorerSelection = url
-            revealed = url
+            explorerSelection = await root.reveal(url) ?? url
+            revealed = explorerSelection
         }
+    }
+
+    /// Keeps the explorer on the file of the tab in front.
+    func revealSelected() async {
+        guard renaming == nil, let url = selectedDocument?.url, let root, let row = await root.reveal(url),
+              // Another tab may have come forward meanwhile.
+              selectedDocument?.url == url else { return }
+        explorerSelection = row
+        revealed = row
     }
 
     func closeOthers(than tab: Tab) {
@@ -2151,7 +2159,7 @@ final class WindowModel {
     var renaming: URL?
 
     func explorerDidSelect(_ url: URL) {
-        guard selectedDocument?.url != url, isFile(url) else { return }
+        guard selectedDocument?.url.plainPath != url.plainPath, isFile(url) else { return }
         open(url, asPreview: true)
     }
 
@@ -2284,6 +2292,11 @@ final class WindowModel {
     }
 
     /// Tabs with unsaved changes stay open, so the edits aren't lost.
+    /// What's waiting for a yes before it goes to the Trash.
+    var trashing: URL?
+
+    func askToTrash(_ url: URL) { trashing = url }
+
     func moveToTrash(_ url: URL) {
         perform {
             try FileOperations.moveToTrash(url)

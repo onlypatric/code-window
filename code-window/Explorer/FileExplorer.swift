@@ -34,10 +34,17 @@ struct FileExplorer: View {
             .environment(\.sidebarRowSize, .small)
             .environment(\.gitMarks, model.git?.marks ?? [:])
             .environment(\.problemMarks, model.problemMarks)
+            .onChange(of: model.selectedDocument?.url, initial: true) {
+                Task { await model.revealSelected() }
+            }
             .onChange(of: model.revealed) { _, url in
                 guard let url else { return }
-                proxy.scrollTo(url, anchor: .center)
                 model.revealed = nil
+                Task {
+                    // Folders that just opened need a moment to have rows.
+                    try? await Task.sleep(for: .milliseconds(80))
+                    proxy.scrollTo(url)
+                }
             }
             .onChange(of: model.renaming) { _, url in
                 // A row out of view doesn't exist, and couldn't take the keyboard.
@@ -55,10 +62,14 @@ struct FileExplorer: View {
                 guard model.renaming == nil, let url = model.explorerSelection else { return false }
                 model.renaming = url
                 return true
+            } trash: {
+                guard model.renaming == nil, let url = model.explorerSelection else { return false }
+                model.askToTrash(url)
+                return true
             }
         }
         .onDeleteCommand {
-            if let url = model.explorerSelection, model.renaming == nil { model.moveToTrash(url) }
+            if let url = model.explorerSelection, model.renaming == nil { model.askToTrash(url) }
         }
     }
 }
@@ -240,7 +251,7 @@ private struct FileMenu: View {
         Divider()
         Button("Rename") { model.renaming = item.url }
         Button("Duplicate") { model.duplicate(item.url) }
-        Button("Move to Trash", role: .destructive) { model.moveToTrash(item.url) }
+        Button("Move to Trash…", role: .destructive) { model.askToTrash(item.url) }
         Divider()
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
         Button("New Terminal Here") {

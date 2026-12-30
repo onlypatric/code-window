@@ -321,6 +321,9 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 
 ## Everyday conveniences
 
+- The explorer follows the tab in front: it opens the folders, highlights the
+  file and scrolls to it.
+- ⌘⌫ on a file or folder in the explorer asks, then moves it to the Trash.
 - Right-click a tab to close others or the saved ones, reveal the file in the
   explorer or Finder, or copy its path.
 - Go to File with nothing typed lists the files you were just in; Return goes
