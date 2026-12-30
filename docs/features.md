@@ -348,6 +348,27 @@ lists its neighbors. Outline (⌃⌘6) lists the file's symbols with a filter.
 - The import tree can find exports nothing takes, and follows imports between a
   monorepo's packages.
 
+## Folders on a server
+
+File ▸ Open Over SSH takes a host and a folder. A copy is kept on this Mac, so
+search, completion, chat and agents work as they do locally. Nothing is
+installed or left running on the server: each exchange is a plain `ssh` command
+using `sh`, `find`, `cksum`, `tar` and `cat`, over a connection that closes
+after a minute of quiet.
+
+- Saving sends the file. Server changes arrive when you come back to the app, or
+  with Refresh from the server button in the toolbar.
+- A file changed on both sides is left alone on both, until you choose.
+- Deleting here asks before deleting there. A file deleted there goes to the
+  Trash here.
+- Terminals, Run and the chat's commands run on the server.
+- Sign in with a key or the SSH agent. Passwords are never asked for.
+- Not copied: `.git`, `node_modules`, virtual environments, build folders and
+  files over 5 MB. So the Git tab is unavailable (use the server terminal), and
+  completion can't see dependencies that are only installed on the server.
+- An agent running in a local agent terminal edits the copy, and its changes are
+  sent like your own.
+
 ## Chat with a model
 
 View ▸ Chat with a Model (⌃⌘I) opens a chat tab beside what you're reading. It

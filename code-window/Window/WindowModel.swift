@@ -245,7 +245,13 @@ final class WindowModel {
     private(set) var isTrusted = false
     var isAskingForTrust = false
 
-    var title: String { folder?.lastPathComponent ?? String(localized: "Code Window") }
+    var title: String {
+        guard let folder else { return String(localized: "Code Window") }
+        return remote.map { "\(folder.lastPathComponent) — \($0.project.host)" } ?? folder.lastPathComponent
+    }
+
+    /// Set when the folder is a copy of one on a server.
+    private(set) var remote: RemoteModel?
 
     /// Shows a folder and follows its changes until the task is cancelled.
     func follow(_ url: URL?) async {
@@ -257,6 +263,7 @@ final class WindowModel {
         LaunchTiming.mark("tree")
         self.folder = folder
         self.root = root
+        remote = RemoteProject.of(folder).map { RemoteModel(project: $0, folder: folder) }
         isTrusted = TrustedFolders.contains(folder)
         if isTrusted { startGit() }
         // A preview can't put up an alert while its window is being made.
@@ -270,7 +277,13 @@ final class WindowModel {
         // Listen first, so no change is missed while reading.
         let changes = FolderWatcher.changes(in: folder)
         root.isExpanded = true
+        remote?.refresh()
         for await change in changes {
+            if let remote {
+                if !change.needRescan.isEmpty { remote.refresh() }
+                let start = folder.plainPath + "/"
+                remote.changedHere(change.files.keys.filter { $0.hasPrefix(start) }.map { String($0.dropFirst(start.count)) })
+            }
             if change.files.keys.contains(where: { $0.contains("/.codewindow/") || $0.hasSuffix("/.editorconfig") }) { loadProjectFiles() }
             await root.refresh(after: change)
             git?.refresh()
@@ -921,7 +934,9 @@ final class WindowModel {
                 if let self, let session, let tab = tab(for: session.id) { close(tab) }
             }
             session.onEdit = { [weak self] in self?.open($0, mayBeNew: true) }
-            openBeside(.terminal(session), source: selectedID)
+            let tab = Tab.terminal(session)
+            openBeside(tab, source: selectedID)
+            activate(tab)
             let command = UserDefaults.standard.string(forKey: "agentCommand") ?? ""
             session.run(command.isEmpty ? "claude" : command)
         }
@@ -1380,6 +1395,8 @@ final class WindowModel {
     /// command in it.
     func newTerminal(in directory: URL? = nil, running command: String? = nil) {
         whenTrusted { [self] in
+            // In a copy of a server's folder, a terminal is on the server.
+            let command = command ?? remote?.project.terminalCommand
             let session = TerminalSession(directory: directory ?? folder ?? .homeDirectory)
             session.view.openReference = { [weak self, weak session] in self?.open($0, from: session?.directory) }
             session.onExit = { [weak self, weak session] in
@@ -2100,6 +2117,7 @@ final class WindowModel {
 
     /// Saves the selected file and runs it in the Run panel.
     func runSelected() {
+        if let remote, selectedDocument?.language != .modelfile { return runOnServer(remote) }
         guard selectedDocument?.language != .modelfile else { return createModel(thenRun: true) }
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
         let project = folder ?? document.url.deletingLastPathComponent()
@@ -2164,6 +2182,9 @@ final class WindowModel {
 
     /// Runs with the same environment as a terminal would have.
     private func start(_ script: Script) {
+        if let remote {
+            return errorMessage = String(localized: "This folder is a copy from \(remote.project.host), so running it here would run it on your Mac. Use a terminal (⌃`), which opens on the server.")
+        }
         whenTrusted { [self] in
             run.isVisible = true
             let folder = folder ?? .homeDirectory
@@ -2175,7 +2196,22 @@ final class WindowModel {
 
     /// For scripts that need a real terminal: saves the file and runs it in
     /// one, reusing one that has nothing to do.
+    /// Sends the file, then runs it in a terminal on the server.
+    private func runOnServer(_ remote: RemoteModel) {
+        guard let document = selectedDocument, !document.isDirty || save(document), let folder, document.url.isInside(folder) else { return }
+        let path = String(document.url.plainPath.dropFirst(folder.plainPath.count + 1))
+        let program = document.language == .python ? "python3" : document.language == .shell ? "bash" : "node"
+        remote.changedHere([path])
+        Task {
+            await remote.finished()
+            guard remote.failure == nil, !remote.conflicts.contains(path) else { return NSSound.beep() }
+            let command = "cd \(remote.project.quotedPath) && \(program) \(ShellCommand.quote("./" + path))"
+            newTerminal(running: "ssh -t \(ShellCommand.quote(remote.project.host)) \(ShellCommand.quote(command))")
+        }
+    }
+
     func runSelectedInTerminal() {
+        if let remote, selectedDocument?.language != .modelfile { return runOnServer(remote) }
         guard selectedDocument?.language != .modelfile else { return createModel(thenRun: true) }
         guard canRun, let document = selectedDocument, !document.isDirty || save(document) else { return }
         runInTerminal(from: document.url.deletingLastPathComponent()) { [self] directory in

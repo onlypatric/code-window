@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchTiming.mark("launched")
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        WindowModel.all.forEach { $0.remote?.refreshIfOld() }
+    }
+
     /// In case the app ends without a chance to save then.
     func applicationWillResignActive(_ notification: Notification) {
         // So an agent in another app reads what you see.

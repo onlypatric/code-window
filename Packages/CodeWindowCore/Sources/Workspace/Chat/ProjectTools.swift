@@ -19,6 +19,10 @@ public struct ProjectTools: Sendable {
     /// Ask before secrets are read, for a model that isn't on this Mac.
     public var guardsSecrets = false
     public var commandTimeout: Duration = .seconds(120)
+    /// Set when the folder is a copy of a server's: commands run there.
+    public var server: RemoteProject?
+    /// Exchanges changes with the server, before and after a command.
+    public var exchange: (@Sendable () async -> Void)?
 
     public init(
         root: URL, isTrusted: Bool, paths: @escaping @Sendable () async -> [String],
@@ -270,7 +274,10 @@ public struct ProjectTools: Sendable {
 
     private func run(_ command: String, limit: Int) async -> String {
         // Nothing to type into: a command that waits for input ends instead.
-        let script = Script(executable: "/bin/zsh", arguments: ["-c", "exec </dev/null\n" + command], directory: root, title: "command")
+        await exchange?()
+        let script = server.map {
+            Script(executable: "/usr/bin/ssh", arguments: $0.arguments(running: "exec </dev/null\n" + command), directory: root, title: "command")
+        } ?? Script(executable: "/bin/zsh", arguments: ["-c", "exec </dev/null\n" + command], directory: root, title: "command")
         let output = Mutex(Data())
         let environment = await environment()
         let (ended, end) = AsyncStream.makeStream(of: Int32.self)
@@ -302,6 +309,7 @@ public struct ProjectTools: Sendable {
             running.stop()
         }
         timer.cancel()
+        await exchange?()
         var printed = OutputText(limit: 100_000)
         printed.append(output.withLock { $0 })
         let text = printed.text

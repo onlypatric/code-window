@@ -24,6 +24,10 @@ struct FileCommands: Commands {
                 .keyboardShortcut("t", modifiers: [.command, .shift])
                 .disabled(model == nil)
 
+            Button("Open Over SSH…") {
+                if let model, let open = model.openProject { RemoteModel.open { open($0) } }
+            }
+            .disabled(model?.openProject == nil)
             Button("Open Folder…") {
                 (openFolder ?? OpenFolderAction(openWindow: openWindow))()
             }

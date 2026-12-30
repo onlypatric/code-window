@@ -40,6 +40,8 @@ final class ImportsModel {
         let path: String
         let name: String
         let line: Int
+        /// The file itself uses it, so only the `export` is needless.
+        var isUsedInside = false
     }
 
     func findUnusedExports(root: URL) async {
@@ -57,7 +59,13 @@ final class ImportsModel {
             let module = ExportScanner.scan(text, fileName: path)
             modules[path] = (module.exports.map { ($0.name, $0.line) }, module.uses)
         }
-        return graph.unusedExports(modules).map { UnusedExport(path: $0.path, name: $0.name, line: $0.line) }
+        var texts: [String: String] = [:]
+        return graph.unusedExports(modules).map { found in
+            let text = texts[found.path] ?? (try? String(contentsOf: root.appending(path: found.path), encoding: .utf8)) ?? ""
+            texts[found.path] = text
+            let uses = text.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "$") }.count { $0 == found.name }
+            return UnusedExport(path: found.path, name: found.name, line: found.line, isUsedInside: uses > 1)
+        }
     }
 
     /// Counts changes, so a visible list knows to update.

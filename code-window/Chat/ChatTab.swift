@@ -14,7 +14,7 @@ struct ChatTab: View {
             Divider()
             transcript
             if let proposal = model.session.pending {
-                ApprovalCard(session: model.session, proposal: proposal)
+                ApprovalCard(session: model.session, proposal: proposal, server: window.remote?.project.host)
                     .id(proposal.id)
             }
             input
@@ -269,6 +269,8 @@ private struct CodeBlock: View {
 private struct ApprovalCard: View {
     let session: ChatSession
     let proposal: ProjectTools.Proposal
+    /// Where commands run, when not on this Mac.
+    let server: String?
     @State private var note = ""
 
     var body: some View {
@@ -304,7 +306,7 @@ private struct ApprovalCard: View {
 
     private var title: String {
         switch proposal.change {
-        case .command: String(localized: "Run this command in the project?")
+        case .command: server.map { String(localized: "Run this command on \($0)?") } ?? String(localized: "Run this command in the project?")
         case .write(let path, let before, _):
             ToolGuard.visible(before == nil ? String(localized: "Create \(path)?") : String(localized: "Change \(path)?"))
         case .readSecret(let path): ToolGuard.visible(String(localized: "Let the model read \(path)?"))
