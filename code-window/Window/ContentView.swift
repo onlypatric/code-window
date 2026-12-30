@@ -70,7 +70,12 @@ struct ContentView: View {
         .task { await model.watchMemory() }
         .background { TabSwitchKeys(model: model) }
         .navigationTitle(model.title)
-        .toolbar { WindowToolbar(model: model) }
+        .toolbar {
+            if let remote = model.remote {
+                ToolbarItem { RemoteButton(window: model, remote: remote) }
+            }
+            WindowToolbar(model: model)
+        }
         .overlay(alignment: .top) {
             if model.isOpenQuicklyVisible, let folder = model.folder {
                 OpenQuickly(model: model, folder: folder)
@@ -393,5 +398,35 @@ private struct TabSwitchKeys: NSViewRepresentable {
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+private struct RemoteButton: View {
+    let window: WindowModel
+    let remote: RemoteModel
+
+    var body: some View {
+        Menu {
+            Text(verbatim: "\(remote.project.host):\(remote.project.path)")
+            if let failure = remote.failure { Text(verbatim: failure) }
+            Button("Refresh from Server") { remote.refresh() }
+            Button("Terminal on Server") { window.newTerminal() }
+            if !remote.conflicts.isEmpty {
+                Section("Changed on Both Sides") {
+                    ForEach(remote.conflicts, id: \.self) { path in
+                        Menu {
+                            Button("Keep Mine") { remote.settle(path, keepingMine: true) }
+                            Button("Take the Server’s") { remote.settle(path, keepingMine: false) }
+                        } label: {
+                            Text(verbatim: path)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(remote.project.host, systemImage: remote.failure != nil || !remote.conflicts.isEmpty
+                  ? "exclamationmark.icloud" : remote.isSyncing ? "arrow.triangle.2.circlepath.icloud" : "checkmark.icloud")
+        }
+        .help(remote.failure ?? "Exchanging changes with \(remote.project.host)")
     }
 }

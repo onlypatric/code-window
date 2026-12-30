@@ -124,6 +124,13 @@ final class ChatModel: Identifiable {
         if window.isTrusted {
             tools.problems = { [weak window] path in await window?.checkedProblems(under: path) ?? "" }
         }
+        if let remote = window.remote {
+            tools.server = remote.project
+            tools.exchange = { [weak remote] in
+                await remote?.refresh()
+                await remote?.finished()
+            }
+        }
         tools.imports = { [weak window] path in await window?.importsDescription(of: path) ?? "" }
         return tools
     }

@@ -197,6 +197,12 @@ Design and safety rules in [Chat](docs/chat.md).
 - [ ] Connect other MCP servers, with approval for every call
 - [ ] Suggest code while typing
 
+## Folders on a server
+
+- [x] Open over SSH with nothing installed there
+- [ ] Git for a server folder
+- [ ] Completion that sees the server's dependencies
+
 ## Maybe: see the shape of the code
 
 Is a tree of folders the right way to look at a project that an AI writes? In a
@@ -211,7 +217,7 @@ files and packages.
 
 ## Left out on purpose
 
-VS Code extensions, other platforms, remote development, settings sync,
+VS Code extensions, other platforms, a remote server process, settings sync,
 notebooks, a minimap, and languages beyond Python, shell and web.
 
 ## Settled
